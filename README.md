@@ -24,20 +24,20 @@ m(x) ≠ m₀(x) となる x を探索する。
 
 ## 開発
 
-ビルド不要の静的サイト。`docs/` をそのまま配信する
-(GitHub Pages の公開ディレクトリ)。
+ビルド不要の静的サイト。リポジトリのルートをそのまま配信する
+(GitHub Pages の公開ディレクトリは `main` ブランチの `/`)。
 
 ```shell
-python3 -m http.server --directory docs
+python3 -m http.server
 ```
 
 | ファイル | 役割 |
 |---|---|
-| `docs/index.html` | 画面。Tailwind CSS を CDN から読む |
-| `docs/search-core.js` | 探索の純粋なロジック |
-| `docs/search-worker.js` | Web Worker。探索を並列化する |
-| `docs/falsification-search.js` | 画面と探索の結線 |
-| `docs/falsification-search.css` | 追加スタイル |
+| `index.html` | 画面。Tailwind CSS を CDN から読む |
+| `search-core.js` | 探索の純粋なロジック |
+| `search-worker.js` | Web Worker。探索を並列化する |
+| `falsification-search.js` | 画面と探索の結線 |
+| `falsification-search.css` | 追加スタイル |
 
 ## 履歴
 
