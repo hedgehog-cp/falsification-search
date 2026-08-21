@@ -401,7 +401,7 @@ function createNodeDOM(node) {
   el.setAttribute("data-id", node.id);
 
   el.ondragover = (e) => onElementDragOver(e, node.id);
-  el.ondragleave = (e) => clearIndicators();
+  el.ondragleave = () => clearIndicators();
   el.ondrop = (e) => onElementDrop(e, node.id);
 
   // パラメータ欄(a/b や cap)は type='floor' の場合は空文字列になる。
@@ -443,7 +443,7 @@ function createCommonDOM(item) {
   wrapper.setAttribute("data-id", item.id);
 
   wrapper.ondragover = (e) => onElementDragOver(e, item.id);
-  wrapper.ondragleave = (e) => clearIndicators();
+  wrapper.ondragleave = () => clearIndicators();
   wrapper.ondrop = (e) => onElementDrop(e, item.id);
 
   const candsHtml = item.candidates
@@ -680,9 +680,9 @@ function onContainerDragOver(e) {
  * (カード同士の並び替え自体は onElementDrop 側で行う)。
  *
  * @param {DragEvent} e
- * @param {'a'|'b'} targetCol - ドロップ先の列。
+ * @param {'a'|'b'} _targetCol - ドロップ先の列 (現状は未使用)。
  */
-function onContainerDrop(e, targetCol) {
+function onContainerDrop(e, _targetCol) {
   if (!AppState.draggedId) return;
   e.preventDefault();
   e.stopPropagation();
