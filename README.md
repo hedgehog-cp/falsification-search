@@ -1,47 +1,6 @@
-# 反証可能火力探索
+# falsification-search
+
+推定した補正関数$m(x)$に対し、これに近似する補正関数$m_0(x)$を定め、$m(x) \neq m_0(x)$ となる$x$を探索する。
+ダメージ式として、$m(x)$、$m_0(x)$を合成した部分式$A(x)$、$B(x)$を構築することで、反証可能な基本攻撃力$x$を探索できる。
 
 <https://hedgehog-cp.github.io/falsification-search/>
-
-仮定する補正関数 m(x) に対し、それに近似する別の補正関数 m₀(x) を定め、
-m(x) ≠ m₀(x) となる x を探索する。
-
-実機検証でその x を撃つと、観測されたダメージによって
-**少なくとも一方の補正関数が否定される**。
-背理法にもとづく能動的な反証テストを設計するためのツール。
-
-火力の丸めや装甲乱数を経てもなお m(x) と m₀(x) が異なるダメージを与える x、
-すなわち「反証可能な火力」を絞り込むのが目的。
-
-## 位置づけ
-
-[ダメージ検証用スプレ改](https://drive.google.com/drive/folders/1J_tBagjdXl81d0onHqKf--H5hf0TGHnw?usp=sharing)
-の周辺ツールのひとつ。
-
-補正関数 m(x) の候補は
-[symbolic-regression](https://github.com/hedgehog-cp/symbolic-regression) や
-[linear-interval-fit](https://github.com/hedgehog-cp/linear-interval-fit)
-で推定したものを使う。
-
-## 開発
-
-ビルド不要の静的サイト。リポジトリのルートをそのまま配信する
-(GitHub Pages の公開ディレクトリは `main` ブランチの `/`)。
-
-```shell
-python3 -m http.server
-```
-
-| ファイル | 役割 |
-|---|---|
-| `index.html` | 画面。Tailwind CSS を CDN から読む |
-| `search-core.js` | 探索の純粋なロジック |
-| `search-worker.js` | Web Worker。探索を並列化する |
-| `falsification-search.js` | 画面と探索の結線 |
-| `falsification-search.css` | 追加スタイル |
-
-## 履歴
-
-もとは
-[script-for-damage-formula-verification](https://github.com/hedgehog-cp/script-for-damage-formula-verification)
-の `docs/falsification-search/` として開発していたものを、
-2026-08-17 に独立したリポジトリへ分離した。分離前のコミット履歴も引き継いでいる。
