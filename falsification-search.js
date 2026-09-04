@@ -11,6 +11,8 @@
  *   search-core.js — NODE_TYPES/STAR_FORMULAS等、Web Worker(search-worker.js)と
  *   共有する計算ロジック。index.htmlでこのファイルより先に読み込む必要がある
  *   (詳細はsearch-core.js冒頭のコメント参照)。
+ *   expr-parser.js — パラメータ入力欄(a/b/cap)に書かれた数式の評価
+ *   (evaluateExpression)。同じくindex.htmlでこのファイルより先に読み込む。
  *
  * 構成 (各セクション見出しの番号は本ファイル内の見出しコメントに対応):
  *   0.  ユーティリティ             — escapeHtml 等、他セクションから横断的に使う小関数
@@ -55,6 +57,32 @@ function escapeHtml(str) {
 // === 1. マスターデータ・状態定義 ===
 // STAR_FORMULAS の定義本体は search-core.js を参照(ファイル先頭コメント参照)。
 
+/** パラメータ入力欄(a/b/cap)のplaceholderに出す数式の記入例。 */
+const PARAM_EXPR_PLACEHOLDER = "sqrt(2)*10/3+14";
+
+/** パラメータ入力欄(a/b/cap)のtitle(ホバー時のツールチップ)に出す文法の説明。 */
+const PARAM_EXPR_HINT =
+  "数値または数式 (四則演算・括弧・単項マイナス・sqrt)。例: sqrt(2)*10/3+14";
+
+/**
+ * パラメータ入力欄(a/b/cap)に表示する文字列を返す。
+ *
+ * 数式で入力されたパラメータは「入力された数式そのもの(node.aExpr等)」と
+ * 「その評価値(node.a等)」の両方を持つ(updateParam()参照)。欄には評価値では
+ * なく数式の方を出し、再描画(D&Dによる並び替え、Undo、種別変更)をまたいでも
+ * 利用者が書いた式のまま編集を続けられるようにする。
+ *
+ * @param {object} node - 対象のノードまたは共通行候補。
+ * @param {'a'|'b'|'cap'} key - パラメータ名。
+ * @param {number} fallback - 値も数式も未設定の場合に表示する既定値。
+ * @returns {string} HTML属性値として安全な表示文字列。
+ */
+function paramFieldValue(node, key, fallback) {
+  const expr = node[key + "Expr"];
+  if (expr !== undefined && expr !== null) return escapeHtml(expr);
+  return escapeHtml(node[key] !== undefined ? node[key] : fallback);
+}
+
 /**
  * 補正ステップの種別ごとのUI関心事(<select>の選択肢ラベル、種別変更時の
  * デフォルトパラメータ、パラメータ入力欄のHTML)を1箇所に集約したレジストリ。
@@ -66,32 +94,35 @@ function escapeHtml(str) {
  * - label:    <select>の選択肢に表示する文字列。
  * - defaults: 種別変更時にリセットするパラメータ (a/b や cap) を返す。
  * - paramsUI: パラメータ入力欄のHTML断片を返す (getParamsUI から呼ばれる)。
+ *             入力欄は type="number" ではなく type="text" とし、値は数式
+ *             (expr-parser.js の evaluateExpression() が解釈できる記法) として
+ *             updateParam() が評価する。
  *
  * @type {Record<string, {
  *   label: string,
  *   defaults: () => object,
- *   paramsUI: (node: object, onChangeStr: string) => string,
+ *   paramsUI: (node: object, targetArgs: string) => string,
  * }>}
  */
 const NODE_TYPES_UI = {
   linear: {
     label: "f(x)=xa+b",
     defaults: () => ({ a: 1, b: 0 }),
-    paramsUI: (node, onChangeStr) => `
+    paramsUI: (node, targetArgs) => `
       <label class="flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-gray-500">a:</span>
-        <input type="number" step="0.0001" value="${node.a !== undefined ? node.a : 1}" class="sheet-input steppable w-24 text-left font-mono rounded" onchange="${onChangeStr}, 'a', parseFloat(this.value) || 0)">
+        <input type="text" value="${paramFieldValue(node, "a", 1)}" placeholder="${PARAM_EXPR_PLACEHOLDER}" title="${PARAM_EXPR_HINT}" class="sheet-input w-24 text-left font-mono rounded" onchange="updateParam(this, ${targetArgs}, 'a')">
       </label>
       <label class="flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-gray-500">b:</span>
-        <input type="number" step="0.0001" value="${node.b || 0}" class="sheet-input steppable w-24 text-left font-mono rounded" onchange="${onChangeStr}, 'b', parseFloat(this.value) || 0)">
+        <input type="text" value="${paramFieldValue(node, "b", 0)}" placeholder="${PARAM_EXPR_PLACEHOLDER}" title="${PARAM_EXPR_HINT}" class="sheet-input w-24 text-left font-mono rounded" onchange="updateParam(this, ${targetArgs}, 'b')">
       </label>
     `,
   },
   softcap: {
     label: "f(x)=softcap(x)",
     defaults: () => ({ cap: 220 }),
-    paramsUI: (node, onChangeStr) => `
+    paramsUI: (node, targetArgs) => `
       <label class="flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-gray-500">cap:</span>
-        <input type="number" step="1" value="${node.cap !== undefined ? node.cap : 220}" class="sheet-input steppable w-16 text-left font-mono rounded" onchange="${onChangeStr}, 'cap', parseFloat(this.value) || 0)">
+        <input type="text" value="${paramFieldValue(node, "cap", 220)}" placeholder="${PARAM_EXPR_PLACEHOLDER}" title="${PARAM_EXPR_HINT}" class="sheet-input w-24 text-left font-mono rounded" onchange="updateParam(this, ${targetArgs}, 'cap')">
       </label>
     `,
   },
@@ -485,13 +516,13 @@ function createCommonDOM(item) {
  * @returns {string} パラメータ入力欄のHTML文字列。
  */
 function getParamsUI(node, parentId = null, candIdx = null) {
-  const onChangeStr =
-    parentId !== null
-      ? `updateCand('${parentId}', ${candIdx}`
-      : `updateItem('${node.id}'`;
+  // updateParam() の第2・第3引数(対象の指定)。個別ノードは candIdx を null に
+  // することで「共通行の候補ではない」ことを表す。
+  const targetArgs =
+    parentId !== null ? `'${parentId}', ${candIdx}` : `'${node.id}', null`;
 
   const def = NODE_TYPES_UI[node.type];
-  return def ? def.paramsUI(node, onChangeStr) : "";
+  return def ? def.paramsUI(node, targetArgs) : "";
 }
 
 // === 4. D&D ===
@@ -699,6 +730,65 @@ function updateItem(id, key, val) {
 }
 
 /**
+ * パラメータ入力欄(a/b/cap)の入力を数式として評価し、対象ノード(または共通行の
+ * 候補)へ反映する。
+ *
+ * 保持するのは評価値(item.a 等)と入力された数式そのもの(item.aExpr 等)の
+ * 両方である。探索の計算(search-core.js の NODE_TYPES.apply、Web Worker側も
+ * 含む)が参照するのは評価値だけであり、数式の方は入力欄の再表示専用
+ * (paramFieldValue()参照)。こうすることで、計算経路には数式を一切持ち込まず、
+ * かつ利用者は書いた式のまま編集を続けられる。
+ *
+ * 【不正な入力の扱い】数式として解釈できない場合は state を書き換えず、入力欄に
+ * .input-error(赤枠)を付けるだけにする。直前の有効な値を維持することで、
+ * 打ち間違いによって探索条件が黙って 0 に化けるのを防ぐ。エラー表示が残ったまま
+ * 探索を実行しようとした場合は executeSearch() が検出して中断する。
+ *
+ * @param {HTMLInputElement} inputEl - 入力欄自身 (onchange の this)。
+ * @param {string} id - 対象の item id (個別ノード自身、または共通行のid)。
+ * @param {?number} candIdx - 共通行の候補インデックス。個別ノードの場合は null。
+ * @param {'a'|'b'|'cap'} key - 更新するパラメータ名。
+ */
+function updateParam(inputEl, id, candIdx, key) {
+  const item = AppState.items.find((i) => i.id === id);
+  if (!item) return;
+  const target =
+    candIdx !== null && item.kind === "common"
+      ? item.candidates[candIdx]
+      : item;
+  if (!target) return;
+
+  const raw = inputEl.value.trim();
+  const result = evaluateExpression(raw);
+  if (!result.ok) {
+    inputEl.classList.add("input-error");
+    inputEl.title = "数式として解釈できません。" + PARAM_EXPR_HINT;
+    return;
+  }
+
+  inputEl.classList.remove("input-error");
+  // 数式を書いた場合、その欄の実際の値がホバーで確認できるようにする。
+  inputEl.title = `= ${result.value}\n${PARAM_EXPR_HINT}`;
+
+  pushHistory();
+  target[key] = result.value;
+  target[key + "Expr"] = raw;
+}
+
+/**
+ * ノード(または共通行の候補)から、数式表示用のフィールド(aExpr/bExpr/capExpr)を
+ * 取り除く。種別(type)変更で既定パラメータへリセットする際に、変更前の種別で
+ * 入力されていた数式が入力欄に残るのを防ぐために呼ぶ。
+ *
+ * @param {object} target - 対象のノードまたは共通行候補。
+ */
+function clearParamExprs(target) {
+  delete target.aExpr;
+  delete target.bExpr;
+  delete target.capExpr;
+}
+
+/**
  * 個別ノードの種別(type)を変更し、種別ごとの既定パラメータへリセットする。
  *
  * @param {string} id - 対象ノードのid。
@@ -709,6 +799,7 @@ function updateNodeType(id, type) {
   if (item && item.kind === "node") {
     pushHistory();
     item.type = type;
+    clearParamExprs(item);
     Object.assign(item, NODE_TYPES_UI[type].defaults());
     renderPipeline();
   }
@@ -811,6 +902,7 @@ function updateCand(parentId, candIdx, key, val) {
     pushHistory();
     if (key === "type") {
       item.candidates[candIdx].type = val;
+      clearParamExprs(item.candidates[candIdx]);
       Object.assign(item.candidates[candIdx], NODE_TYPES_UI[val].defaults());
       renderPipeline();
     } else {
@@ -1027,6 +1119,18 @@ function setPipelineEditingLocked(locked) {
  * これは実行前の確認事項であり、計算中/完了とは別軸の情報のためalertのままにしている。
  */
 function executeSearch() {
+  // 数式として解釈できないパラメータ欄(updateParam()が.input-errorを付けたもの)が
+  // 残っている場合、その欄の値は直前の有効値のままであり、画面の表示と探索に
+  // 使われる値が食い違う。気付かないまま実行して誤った反例を読むことになるため、
+  // ここで実行を止めて修正を促す。
+  const invalidCount = document.querySelectorAll(".input-error").length;
+  if (invalidCount > 0) {
+    alert(
+      `⚠️ 数式として解釈できない入力欄が${invalidCount}件あります(赤枠)。修正してから実行してください。`,
+    );
+    return;
+  }
+
   if (isIdenticalAB()) {
     alert(
       "⚠️ 警告: 補正関数Aと近似関数Bの構成が完全に一致しています。差分は検出されません。",

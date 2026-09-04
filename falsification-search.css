@@ -16,8 +16,8 @@ input[type="number"] {
 /*
   基本攻撃力セクションの4欄(最低保証火力|夜偵・表示火力・表示雷装・探索範囲)は
   1ずつ▲▼で増減できるようにしたい、という指示のため、これらにだけ
-  上記のスピナー非表示を打ち消して復活させる。パイプライン内のa/b/cap等の
-  数値欄は密度重視のスプレッドシート風表示を維持するため対象外のまま。
+  上記のスピナー非表示を打ち消して復活させる。パイプライン内のa/b/cap欄は
+  数式を受け付ける type="text" であり、そもそもスピナーを持たない。
 */
 input.steppable[type="number"]::-webkit-outer-spin-button,
 input.steppable[type="number"]::-webkit-inner-spin-button {
