@@ -164,6 +164,7 @@ function getStarCombinations(arr, k) {
  * 探索対象に含める)。そのため列挙する「1個の要素」は★の値そのものではなく
  * 「(関数, ★)のペア」とし、そのペアの集合からSスロット分の重複組み合わせを
  * 取る(スロット自体を区別しないため、順序を持たない多重集合として扱う)。
+ * ★値の範囲は1〜10とする(★0は改修効果なしであり、探索対象に含めない)。
  *
  * @param {number} S - 改修スロット数。
  * @param {Array<{id:string,label:string,fn:Function,applied:Function}>} selectedFns
@@ -179,7 +180,7 @@ function buildStarBonuses(S, selectedFns) {
 
   const slotChoices = [];
   for (const fnObj of selectedFns) {
-    for (let s = 0; s <= 10; s++) {
+    for (let s = 1; s <= 10; s++) {
       slotChoices.push({ fnObj, star: s });
     }
   }

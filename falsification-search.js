@@ -923,8 +923,8 @@ function readBaseInputs() {
  *   総パターン数 = (N+1) × 改修関数パターン数 × Π(共通行ごとの候補関数数)
  * である。改修関数パターン数は、各スロットが独立に「改修計算関数×★値」を選べる
  * (search-core.js の buildStarBonuses()参照)ことを踏まえ、選択中の関数数をF、
- * スロット数をSとして重複組み合わせ H(11F, S) で計算する(「1個の選択肢」が
- * 11通りの★値ではなく「関数×★値」の11F通りになるため)。
+ * スロット数をSとして重複組み合わせ H(10F, S) で計算する(「1個の選択肢」が
+ * 10通りの★値ではなく「関数×★値」の10F通りになるため)。
  * この式は buildStarBonuses() が実際に列挙するパターン数と一致させること。
  */
 function updateEstimates() {
@@ -933,8 +933,8 @@ function updateEstimates() {
 
   let starPatterns = 1;
   if (S > 0 && fCheckedCount > 0) {
-    // H(11F, S) = C(11F+S-1, S) を漸化式 h *= (11F+i-1)/i (i=1..S) で計算する。
-    const n = 11 * fCheckedCount;
+    // H(10F, S) = C(10F+S-1, S) を漸化式 h *= (10F+i-1)/i (i=1..S) で計算する。
+    const n = 10 * fCheckedCount;
     let h = 1;
     for (let i = 1; i <= S; i++) h = (h * (n + i - 1)) / i;
     starPatterns = h;
