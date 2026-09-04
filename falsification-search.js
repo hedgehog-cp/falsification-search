@@ -196,7 +196,7 @@ let AppState = {
   ],
   draggedId: null,
   results: [],
-  sort: [{ col: "baseX", asc: true }],
+  sort: [{ col: "dispX", asc: true }],
   page: 0,
 };
 
@@ -1167,13 +1167,13 @@ function mergeResultsAndRender(resultsPerChunk) {
   // iStart昇順の区間列)と同じ順序になる。各chunk自身の内部ループもi昇順で
   // 結果を積んでいる(search-core.js の computeSearchResults 参照)。
   // フォールバック経路(runSearchSequential)も同様に単一のi昇順ループである。
-  // したがって flat() した時点で全体が必ず baseX 昇順になっており、
-  // 下で AppState.sort を baseX 昇順にリセットする値と既に一致しているため、
+  // したがって flat() した時点で全体が必ず dispX 昇順になっており、
+  // 下で AppState.sort を dispX 昇順にリセットする値と既に一致しているため、
   // ここで改めて sortResults() を呼ぶ必要はない(結果件数が多いほど
   // コストの大きいO(n log n)処理を、保証済みの並び順に対して重ねて走らせない)。
   //
-  // デフォルトのソートキーを x(baseXに改修効果値を加えた値)ではなく
-  // baseX にしているのはこの保証を成立させるため。x は同じi(baseX)の中でも
+  // デフォルトのソートキーを x(dispXに最低保証火力|夜偵と改修効果値を加えた値)ではなく
+  // dispX にしているのはこの保証を成立させるため。x は同じi(dispX)の中でも
   // 改修値の組み合わせ(starBonuses、列挙順は合計値の大小と無関係)によって
   // 前後しうるため、xを既定ソートキーにすると上記の不変条件が崩れる。
   AppState.results = resultsPerChunk.flat();
@@ -1186,7 +1186,7 @@ function mergeResultsAndRender(resultsPerChunk) {
   document.getElementById("resultCount").textContent =
     `${AppState.results.length.toLocaleString()} 件`;
 
-  AppState.sort = [{ col: "baseX", asc: true }];
+  AppState.sort = [{ col: "dispX", asc: true }];
   AppState.page = 0;
   renderTable();
 
@@ -1342,7 +1342,7 @@ let displayDecimals = 5;
  * @type {Array<{ k: string, l: string }>}
  */
 const RESULT_COLUMNS = [
-  { k: "baseX", l: "最低保証火力+表示火力+表示雷装" },
+  { k: "dispX", l: "表示火力+表示雷装+探索変数" },
   { k: "starLabel", l: "改修効果式" },
   { k: "starSum", l: "改修効果値" },
   { k: "x", l: "x" },
@@ -1380,10 +1380,10 @@ function sortResults() {
  *
  * 通常クリック: その列だけを唯一のソートキーにする(既に唯一のキーであれば昇順/降順を反転)。
  * Shift+クリック: その列を第2キー以降として追加する(既に追加済みなら昇順/降順を反転)。
- * これにより「baseXでソートしつつ、同じbaseXの中ではdiffでソート」のような
+ * これにより「dispXでソートしつつ、同じdispXの中ではdiffでソート」のような
  * 複合ソートができる。
  *
- * @param {string} col - ソート対象の列キー (RESULT_COLUMNS の k。例: 'baseX', 'diff')。
+ * @param {string} col - ソート対象の列キー (RESULT_COLUMNS の k。例: 'dispX', 'diff')。
  * @param {MouseEvent} [event] - クリックイベント (Shiftキー判定に使う)。
  */
 function setSort(col, event) {
@@ -1506,7 +1506,7 @@ function renderTable() {
       r.diff > 0 ? "text-red-700 bg-red-50" : "text-blue-700 bg-blue-50";
     return `
       <tr class="border-b border-gray-300 hover:bg-gray-50">
-        <td class="p-2 border-r border-gray-300 font-mono whitespace-nowrap">${r.baseX}</td>
+        <td class="p-2 border-r border-gray-300 font-mono whitespace-nowrap">${r.dispX}</td>
         <td class="p-2 border-r border-gray-300 text-gray-600 break-words">${r.starLabel}</td>
         <td class="p-2 border-r border-gray-300 font-mono whitespace-nowrap">${r.starSum.toFixed(displayDecimals)}</td>
         <td class="p-2 border-r border-gray-300 font-mono whitespace-nowrap">${r.x.toFixed(displayDecimals)}</td>
@@ -1558,7 +1558,7 @@ function copyResultsAsTsv() {
   const headerRow = RESULT_COLUMNS.map((c) => escapeTsvField(c.l)).join("\t");
   const dataRows = AppState.results.map((r) =>
     [
-      r.baseX,
+      r.dispX,
       r.starLabel,
       r.starSum.toFixed(displayDecimals),
       r.x.toFixed(displayDecimals),

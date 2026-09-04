@@ -305,7 +305,7 @@ function generateExecutionPaths(items, idx = 0) {
  * @param {number} params.base - 最低保証火力|夜偵。
  * @param {number} params.fp - 表示火力。
  * @param {number} params.tp - 表示雷装。
- * @returns {object[]} 反例(baseX/starLabel/starSum/x/pathName/resA/resB/diff)の配列。
+ * @returns {object[]} 反例(dispX/starLabel/starSum/x/pathName/resA/resB/diff)の配列。
  */
 function computeSearchResults({
   starBonuses,
@@ -318,14 +318,15 @@ function computeSearchResults({
 }) {
   const results = [];
   for (let i = iStart; i <= iEnd; i++) {
-    // baseX: 最低保証火力|夜偵 + 表示火力 + 表示雷装 + 反復変数i の合計(改修効果を
-    // 含まない「基本攻撃力」部分)。結果テーブルの最左列に表示する。
-    const baseX = base + fp + tp + i;
+    // dispX: 表示火力 + 表示雷装 + 反復変数i の合計。ゲーム画面上で確認できる値
+    // (改修効果も最低保証火力|夜偵も含まない部分)であり、結果テーブルの
+    // 最左列に表示する。
+    const dispX = fp + tp + i;
 
     for (const sb of starBonuses) {
-      // x: baseX に改修効果値(sb.val)を加えた値。これが実際に A(x)/B(x) の
-      // 引数として適用される「探索対象火力」そのもの。
-      const x = baseX + sb.val;
+      // x: dispX に最低保証火力|夜偵と改修効果値(sb.val)を加えた値。これが実際に
+      // A(x)/B(x) の引数として適用される「探索対象火力」そのもの。
+      const x = base + dispX + sb.val;
 
       for (const path of paths) {
         const valA = applyPipeline(x, path.pathA);
@@ -333,7 +334,7 @@ function computeSearchResults({
 
         if (Math.abs(valA - valB) > 1e-9) {
           results.push({
-            baseX: baseX,
+            dispX: dispX,
             starLabel: sb.label,
             starSum: sb.val,
             x: x,
