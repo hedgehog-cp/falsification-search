@@ -67,7 +67,10 @@
                 min="0"
                 step="1"
                 class="sheet-input w-full rounded text-left steppable"
-                onchange="updateEstimates()"
+                onchange="
+                  normalizeIntInput(this);
+                  updateEstimates();
+                "
               />
             </div>
             <div class="flex flex-col w-28">
@@ -81,7 +84,10 @@
                 min="0"
                 step="1"
                 class="sheet-input w-full rounded text-left steppable"
-                onchange="updateEstimates()"
+                onchange="
+                  normalizeIntInput(this);
+                  updateEstimates();
+                "
               />
             </div>
             <div class="flex flex-col w-28">
@@ -95,7 +101,10 @@
                 min="0"
                 step="1"
                 class="sheet-input w-full rounded text-left steppable"
-                onchange="updateEstimates()"
+                onchange="
+                  normalizeIntInput(this);
+                  updateEstimates();
+                "
               />
             </div>
             <div class="flex flex-col w-28">

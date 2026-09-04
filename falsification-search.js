@@ -898,6 +898,22 @@ function isIdenticalAB() {
 }
 
 /**
+ * 整数入力欄(最低保証火力|夜偵・表示火力・表示雷装)の値を整数に正規化する。
+ *
+ * これらの値は整数のみを扱う。input[type=number] は step 属性に反する値でも
+ * 貼り付け等で入力でき、readBaseInputs() の parseInt() が黙って切り捨てるため、
+ * 入力確定時に欄の表示自体を整数(かつ min 属性以上)へ書き戻して、
+ * 表示値と探索に使う値を一致させる。
+ *
+ * @param {HTMLInputElement} el - 対象の入力欄。
+ */
+function normalizeIntInput(el) {
+  const min = el.min === "" ? 0 : Number(el.min);
+  const n = Math.trunc(Number(el.value));
+  el.value = String(Number.isFinite(n) ? Math.max(n, min) : min);
+}
+
+/**
  * 「1. 基本攻撃力」セクションの5入力欄(探索範囲N・改修スロット数S・最低保証火力・
  * 表示火力・表示雷装)を読み取って返す。updateEstimates() と executeSearch() が
  * 同じ5つの getElementById(...).value 読み取りを必要とするため共通化してある
