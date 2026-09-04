@@ -334,7 +334,12 @@
           <div
             class="flex items-center justify-between gap-2 mt-2 text-xs text-gray-600"
           >
-            <span id="paginationRange">0–0 / 全0件</span>
+            <div class="flex items-center gap-3">
+              <span id="paginationRange">0–0 / 全0件</span>
+              <span id="selectionStatus" class="transition-colors duration-150"
+                >行クリックで選択</span
+              >
+            </div>
             <div class="flex items-center gap-1">
               <button
                 id="prevPageBtn"

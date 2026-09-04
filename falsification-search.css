@@ -43,6 +43,29 @@ input.steppable[type="number"] {
   background-color: #f8faf8;
 }
 
+/*
+  パラメータ入力欄(a/b/cap)に数式として解釈できない文字列が入っている状態
+  (falsification-search.js の updateParam() が付与)。その欄の値は直前の有効値の
+  ままで探索に使われるため、表示と実際の値が食い違っていることが一目で分かるよう
+  赤枠で示す。フォーカス中も打ち消されないよう :focus より後に置く。
+*/
+.sheet-input.input-error,
+.sheet-input.input-error:focus {
+  border-color: #e53e3e;
+  background-color: #fff5f5;
+}
+
+/*
+  Ctrl+Cでコピーする対象として選択中の結果行(falsification-search.js の
+  onResultRowClick())。A(x)/B(x)列や差分列は td 自身が背景色を持つため、
+  行(tr)にだけ背景を指定しても隠れてしまう。td 側を上書きして行全体を
+  一様な選択色にする。Tailwindのhover:bg-gray-50より後に効かせる必要があるので
+  ユーティリティクラスではなくCSS側で定義する。
+*/
+tr.result-row-selected > td {
+  background-color: #fdf1c7;
+}
+
 .drag-handle {
   cursor: grab;
   user-select: none;

@@ -166,13 +166,24 @@ function nodeTypeOptionsHtml(selectedType) {
  * page:      結果テーブルの現在の表示ページ(0始まり)。1ページあたりの件数は
  *            PAGE_SIZE (renderTable()参照)。新規探索の実行やソート変更時は
  *            0(先頭ページ)にリセットされる。
+ * selectedRows:
+ *            Ctrl+Cでコピーする対象として選択中の結果行の集合。添字ではなく
+ *            results の要素(オブジェクト)そのものを持つ。ソートは同じ
+ *            オブジェクトを並べ替えるだけなので、参照で持てば並べ替えや
+ *            ページ移動をまたいでも選択が保たれる(添字で持つと別の行に
+ *            付け替わってしまう)。新規探索の実行時にクリアする。
+ * selectionAnchor:
+ *            Shift+クリックによる範囲選択の基点。現在のソート順における
+ *            results の添字で持つ(未選択なら null)。
  *
  * @type {{
  *   items: Array<object>,
  *   draggedId: string|null,
  *   results: Array<object>,
  *   sort: Array<{ col: string, asc: boolean }>,
- *   page: number
+ *   page: number,
+ *   selectedRows: Set<object>,
+ *   selectionAnchor: number|null
  * }}
  */
 let AppState = {
@@ -229,6 +240,8 @@ let AppState = {
   results: [],
   sort: [{ col: "dispX", asc: true }],
   page: 0,
+  selectedRows: new Set(),
+  selectionAnchor: null,
 };
 
 // === 1b. Undo (Ctrl+Z) ===
@@ -273,6 +286,26 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
     e.preventDefault();
     undo();
+    return;
+  }
+
+  // Ctrl+C(⌘+C): 選択中の結果行をTSVでコピーする。
+  //
+  // 画面上でテキストが選択されている場合は横取りせずブラウザ標準のコピーに任せる。
+  // セルの値を一部だけ拾いたい(x の値だけコピーする等)操作を潰さないため。
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "c") {
+    const textSelection = window.getSelection
+      ? String(window.getSelection())
+      : "";
+    if (textSelection !== "") return;
+    if (AppState.selectedRows.size === 0) return;
+    e.preventDefault();
+    copySelectedRowsAsTsv();
+    return;
+  }
+
+  if (e.key === "Escape") {
+    clearRowSelection();
   }
 });
 
@@ -1292,6 +1325,9 @@ function mergeResultsAndRender(resultsPerChunk) {
 
   AppState.sort = [{ col: "dispX", asc: true }];
   AppState.page = 0;
+  // 前回の探索結果に対する行選択は、結果が総入れ替えになった時点で意味を失う。
+  AppState.selectedRows.clear();
+  AppState.selectionAnchor = null;
   renderTable();
 
   // 件数が前回と同じ(0件のまま等)でも「今回の実行が完了した」ことが視覚的に
@@ -1591,6 +1627,7 @@ function renderTable() {
     rangeLabel.textContent = "0–0 / 全0件";
     prevBtn.disabled = true;
     nextBtn.disabled = true;
+    renderSelectionStatus();
     return;
   }
 
@@ -1605,11 +1642,17 @@ function renderTable() {
   // 連結したものであり、他のフィールド(数値、または STAR_FORMULAS 由来の
   // 固定書式の starLabel)と異なりユーザー入力をそのまま含みうる。escapeHtml()
   // を通さず innerHTML に埋め込むとXSSになるため、ここで必ずエスケープする。
-  const rowsHtml = rowsToRender.map((r) => {
+  const rowsHtml = rowsToRender.map((r, offset) => {
     const diffClass =
       r.diff > 0 ? "text-red-700 bg-red-50" : "text-blue-700 bg-blue-50";
+    // 選択行の背景は、行全体(tr)ではなく各セル(td)より弱い指定になると
+    // A(x)/B(x)列や差分列の列色に負けて見えなくなるため、行にクラスを付けたうえで
+    // CSS側(.result-row-selected > td)でセル背景を上書きする。
+    const selectedClass = AppState.selectedRows.has(r)
+      ? " result-row-selected"
+      : "";
     return `
-      <tr class="border-b border-gray-300 hover:bg-gray-50">
+      <tr class="border-b border-gray-300 hover:bg-gray-50 cursor-default${selectedClass}" onclick="onResultRowClick(${startIdx + offset}, event)">
         <td class="p-2 border-r border-gray-300 font-mono whitespace-nowrap">${r.dispX}</td>
         <td class="p-2 border-r border-gray-300 text-gray-600 break-words">${r.starLabel}</td>
         <td class="p-2 border-r border-gray-300 font-mono whitespace-nowrap">${r.starSum.toFixed(displayDecimals)}</td>
@@ -1626,6 +1669,103 @@ function renderTable() {
   rangeLabel.textContent = `${(startIdx + 1).toLocaleString()}–${endIdx.toLocaleString()} / 全${total.toLocaleString()}件`;
   prevBtn.disabled = AppState.page <= 0;
   nextBtn.disabled = AppState.page >= totalPages - 1;
+  renderSelectionStatus();
+}
+
+/**
+ * 結果テーブルの行クリックによる選択操作。
+ *
+ * 表計算ソフトと同じ操作感になるよう、修飾キーで挙動を変える。
+ *   クリック          … その行だけを選択(既存の選択は解除)
+ *   Ctrl/⌘ + クリック … その行の選択・解除を切り替え(既存の選択は保つ)
+ *   Shift + クリック  … 直近に基点とした行から今の行までを範囲選択
+ *                       (Ctrl/⌘ を併用した場合は既存の選択に足す)
+ *
+ * 範囲選択の基点(AppState.selectionAnchor)は現在のソート順における添字で持つ。
+ * 「今画面に並んでいる順で、ここからここまで」という指定であり、並べ替えると
+ * 意味が変わるのが自然なため、選択行そのもの(オブジェクト参照)とは別扱いにする。
+ *
+ * @param {number} idx - クリックされた行の、現在のソート順における AppState.results 内の添字。
+ * @param {MouseEvent} e - クリックイベント(修飾キーの判定に使う)。
+ */
+function onResultRowClick(idx, e) {
+  const rows = AppState.results;
+  const row = rows[idx];
+  if (!row) return;
+
+  const additive = e.ctrlKey || e.metaKey;
+
+  if (e.shiftKey && AppState.selectionAnchor !== null) {
+    const from = Math.min(AppState.selectionAnchor, idx);
+    const to = Math.max(AppState.selectionAnchor, idx);
+    if (!additive) AppState.selectedRows.clear();
+    for (let i = from; i <= to; i++) AppState.selectedRows.add(rows[i]);
+  } else if (additive) {
+    if (AppState.selectedRows.has(row)) AppState.selectedRows.delete(row);
+    else AppState.selectedRows.add(row);
+    AppState.selectionAnchor = idx;
+  } else {
+    AppState.selectedRows.clear();
+    AppState.selectedRows.add(row);
+    AppState.selectionAnchor = idx;
+  }
+
+  renderTable();
+}
+
+/** 結果行の選択をすべて解除して再描画する(Escキー、および新規探索時に呼ぶ)。 */
+function clearRowSelection() {
+  if (AppState.selectedRows.size === 0) return;
+  AppState.selectedRows.clear();
+  AppState.selectionAnchor = null;
+  renderTable();
+}
+
+/**
+ * 選択件数ラベル(#selectionStatus)を現在の選択状態に合わせて更新する。
+ * 未選択のときは操作方法のヒントを出し、選択中のときは件数とCtrl+Cの案内を出す。
+ */
+function renderSelectionStatus() {
+  const el = document.getElementById("selectionStatus");
+  if (!el) return;
+  const count = AppState.selectedRows.size;
+  el.textContent =
+    count === 0
+      ? "行クリックで選択"
+      : `${count.toLocaleString()} 件選択中 (Ctrl+Cでコピー)`;
+}
+
+/**
+ * 選択中の結果行をTSVとしてクリップボードにコピーする(Ctrl+C)。
+ *
+ * 出力するのは選択行のデータ行だけで、見出し行は付けない。既にTSVを貼り付けた
+ * 表の下へ行を継ぎ足していく使い方を想定しているため(表全体が欲しい場合は
+ * 「結果をTSVでコピー」ボタンを使う)。行の順序は画面の並び(現在のソート順)に
+ * 揃える。
+ *
+ * 完了の通知に alert() を使わないのは、コピーのたびにダイアログを閉じる操作を
+ * 強いると連続してコピーする使い方の邪魔になるため。選択件数ラベルを一瞬
+ * 書き換えるだけにする。
+ */
+function copySelectedRowsAsTsv() {
+  const selected = AppState.results.filter((r) => AppState.selectedRows.has(r));
+  if (selected.length === 0) return;
+
+  const tsv = selected.map(resultRowToTsv).join("\r\n");
+  navigator.clipboard.writeText(tsv).then(
+    () => {
+      const el = document.getElementById("selectionStatus");
+      if (!el) return;
+      el.textContent = `${selected.length.toLocaleString()} 件をコピーしました`;
+      flashElement(el, ["font-bold", "text-black"], [], 1500);
+      setTimeout(renderSelectionStatus, 1500);
+    },
+    () => {
+      alert(
+        "クリップボードへのコピーに失敗しました。ブラウザの権限設定をご確認ください。",
+      );
+    },
+  );
 }
 
 /**
@@ -1646,6 +1786,31 @@ function escapeTsvField(value) {
 }
 
 /**
+ * 結果1行分をTSVの1行(タブ区切り)に変換する。
+ *
+ * 全件コピー(copyResultsAsTsv)と選択行コピー(copySelectedRowsAsTsv)の双方から
+ * 呼ぶ唯一の変換元。列の並びと丸め方を1箇所に集約し、RESULT_COLUMNS の列構成や
+ * renderTable() の表示と食い違わないようにする。
+ *
+ * @param {object} r - AppState.results の要素1件。
+ * @returns {string} タブ区切りの1行(改行は含まない)。
+ */
+function resultRowToTsv(r) {
+  return [
+    r.dispX,
+    r.starLabel,
+    r.starSum.toFixed(displayDecimals),
+    r.x.toFixed(displayDecimals),
+    r.pathName,
+    r.resA.toFixed(displayDecimals),
+    r.resB.toFixed(displayDecimals),
+    r.diff.toFixed(displayDecimals),
+  ]
+    .map(escapeTsvField)
+    .join("\t");
+}
+
+/**
  * 現在の探索結果 (AppState.results、現在のソート順) をTSV形式に変換し、
  * クリップボードにコピーする。列構成は RESULT_COLUMNS / renderTable() の
  * テーブル表示と同じにする(数値は現在の displayDecimals で丸めて表示値と一致させる)。
@@ -1660,20 +1825,7 @@ function escapeTsvField(value) {
  */
 function copyResultsAsTsv() {
   const headerRow = RESULT_COLUMNS.map((c) => escapeTsvField(c.l)).join("\t");
-  const dataRows = AppState.results.map((r) =>
-    [
-      r.dispX,
-      r.starLabel,
-      r.starSum.toFixed(displayDecimals),
-      r.x.toFixed(displayDecimals),
-      r.pathName,
-      r.resA.toFixed(displayDecimals),
-      r.resB.toFixed(displayDecimals),
-      r.diff.toFixed(displayDecimals),
-    ]
-      .map(escapeTsvField)
-      .join("\t"),
-  );
+  const dataRows = AppState.results.map(resultRowToTsv);
   const tsv = [headerRow, ...dataRows].join("\r\n");
 
   navigator.clipboard.writeText(tsv).then(
