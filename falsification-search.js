@@ -1476,6 +1476,23 @@ function flashSearchCompletion() {
 let displayDecimals = 5;
 
 /**
+ * 切り捨て量(floorFracA/floorFracB)の表示文字列を返す。
+ *
+ * 切り捨て量は「A列パスとB列パスの末尾がともにfloorのとき、そのfloorが落とした
+ * 小数部分」であり(search-core.js の computeSearchResults()参照)、末尾がfloorでない
+ * パスでは値そのものが存在しない。存在しないこと(null)と、切り捨て量がちょうど0で
+ * あること(0.00000)は意味が違うため、前者は「-」として区別できるようにする。
+ *
+ * @param {?number} frac - 切り捨て量。末尾がfloorでないパスの行では null。
+ * @returns {string} 表示文字列。
+ */
+function formatFloorFrac(frac) {
+  return frac === null || frac === undefined
+    ? "-"
+    : frac.toFixed(displayDecimals);
+}
+
+/**
  * 結果テーブルの列定義。renderTable() (画面描画) と copyResultsAsTsv() (TSV出力) の
  * 両方から参照する唯一の定義元 (列を増減する場合はここだけ変更すればよい)。
  *
@@ -1490,6 +1507,8 @@ const RESULT_COLUMNS = [
   { k: "resA", l: "A(x)" },
   { k: "resB", l: "B(x)" },
   { k: "diff", l: "A(x)-B(x)" },
+  { k: "floorFracA", l: "Aの切り捨て量" },
+  { k: "floorFracB", l: "Bの切り捨て量" },
 ];
 
 /**
@@ -1508,6 +1527,17 @@ function sortResults() {
     for (const { col, asc } of AppState.sort) {
       const va = a[col];
       const vb = b[col];
+
+      // 値を持たない行(切り捨て量の「-」= null)は、昇順・降順のどちらでも末尾へ回す。
+      // null をそのまま引き算すると 0 として扱われ、切り捨て量がちょうど0の行と
+      // 混ざってしまうため、ここで明示的に分ける。
+      const naA = va === null || va === undefined;
+      const naB = vb === null || vb === undefined;
+      if (naA || naB) {
+        if (naA && naB) continue;
+        return naA ? 1 : -1;
+      }
+
       const cmp = typeof va === "string" ? va.localeCompare(vb) : va - vb;
       if (cmp !== 0) return asc ? cmp : -cmp;
     }
@@ -1661,6 +1691,8 @@ function renderTable() {
         <td class="p-2 border-r border-gray-300 font-mono font-bold text-blue-900 bg-blue-50/50 whitespace-nowrap">${r.resA.toFixed(displayDecimals)}</td>
         <td class="p-2 border-r border-gray-300 font-mono font-bold text-red-900 bg-red-50/50 whitespace-nowrap">${r.resB.toFixed(displayDecimals)}</td>
         <td class="p-2 border-r border-gray-300 font-mono font-bold ${diffClass} whitespace-nowrap">${r.diff > 0 ? "+" : ""}${r.diff.toFixed(displayDecimals)}</td>
+        <td class="p-2 border-r border-gray-300 font-mono text-gray-600 whitespace-nowrap">${formatFloorFrac(r.floorFracA)}</td>
+        <td class="p-2 border-r border-gray-300 font-mono text-gray-600 whitespace-nowrap">${formatFloorFrac(r.floorFracB)}</td>
       </tr>
     `;
   });
@@ -1805,6 +1837,8 @@ function resultRowToTsv(r) {
     r.resA.toFixed(displayDecimals),
     r.resB.toFixed(displayDecimals),
     r.diff.toFixed(displayDecimals),
+    formatFloorFrac(r.floorFracA),
+    formatFloorFrac(r.floorFracB),
   ]
     .map(escapeTsvField)
     .join("\t");

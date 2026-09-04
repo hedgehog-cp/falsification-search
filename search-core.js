@@ -305,7 +305,8 @@ function generateExecutionPaths(items, idx = 0) {
  * @param {number} params.base - 最低保証火力|夜偵。
  * @param {number} params.fp - 表示火力。
  * @param {number} params.tp - 表示雷装。
- * @returns {object[]} 反例(dispX/starLabel/starSum/x/pathName/resA/resB/diff)の配列。
+ * @returns {object[]} 反例(dispX/starLabel/starSum/x/pathName/resA/resB/diff/
+ *   floorFracA/floorFracB)の配列。
  */
 function computeSearchResults({
   starBonuses,
@@ -316,6 +317,26 @@ function computeSearchResults({
   fp,
   tp,
 }) {
+  // 「A列パスとB列パスの末尾がともにfloorか」はxにも改修値にも依存せず、パスだけで
+  // 決まる。x の全組み合わせを回す内側のループで毎回判定すると同じ判定を
+  // 何十万回も繰り返すことになるため、パスごとに1回だけ解決しておく。
+  //
+  // 末尾のfloorを除いた前段パス(headA/headB)を持たせるのは、切り捨て量を出すために
+  // 「floorに入る直前の値」が要るため。前段だけを適用して自分でMath.floor()すれば、
+  // 全段適用と同じ結果(resA/resB)を得ながらパイプラインを二度走らせずに済む。
+  const pathPlans = paths.map((path) => {
+    const lastA = path.pathA[path.pathA.length - 1];
+    const lastB = path.pathB[path.pathB.length - 1];
+    const bothEndWithFloor =
+      !!lastA && !!lastB && lastA.type === "floor" && lastB.type === "floor";
+    return {
+      path: path,
+      bothEndWithFloor: bothEndWithFloor,
+      headA: bothEndWithFloor ? path.pathA.slice(0, -1) : path.pathA,
+      headB: bothEndWithFloor ? path.pathB.slice(0, -1) : path.pathB,
+    };
+  });
+
   const results = [];
   for (let i = iStart; i <= iEnd; i++) {
     // dispX: 表示火力 + 表示雷装 + 反復変数i の合計。ゲーム画面上で確認できる値
@@ -328,9 +349,25 @@ function computeSearchResults({
       // A(x)/B(x) の引数として適用される「探索対象火力」そのもの。
       const x = base + dispX + sb.val;
 
-      for (const path of paths) {
-        const valA = applyPipeline(x, path.pathA);
-        const valB = applyPipeline(x, path.pathB);
+      for (const plan of pathPlans) {
+        // floorFracA/floorFracB: 末尾のfloorが切り捨てた量(floor直前の値の小数部)。
+        // 末尾がともにfloorでないパスでは求まらないため null とし、
+        // 結果テーブル・TSVでは「-」として表示する。
+        let valA;
+        let valB;
+        let floorFracA = null;
+        let floorFracB = null;
+        if (plan.bothEndWithFloor) {
+          const preA = applyPipeline(x, plan.headA);
+          const preB = applyPipeline(x, plan.headB);
+          valA = Math.floor(preA);
+          valB = Math.floor(preB);
+          floorFracA = preA - valA;
+          floorFracB = preB - valB;
+        } else {
+          valA = applyPipeline(x, plan.path.pathA);
+          valB = applyPipeline(x, plan.path.pathB);
+        }
 
         if (Math.abs(valA - valB) > 1e-9) {
           results.push({
@@ -338,10 +375,12 @@ function computeSearchResults({
             starLabel: sb.label,
             starSum: sb.val,
             x: x,
-            pathName: path.names.join(" / ") || "-",
+            pathName: plan.path.names.join(" / ") || "-",
             resA: valA,
             resB: valB,
             diff: valA - valB,
+            floorFracA: floorFracA,
+            floorFracB: floorFracB,
           });
         }
       }
