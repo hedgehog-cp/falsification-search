@@ -73,7 +73,7 @@ const PARAM_EXPR_HINT =
  * 利用者が書いた式のまま編集を続けられるようにする。
  *
  * @param {object} node - 対象のノードまたは共通行候補。
- * @param {'a'|'b'|'cap'} key - パラメータ名。
+ * @param {'a'|'b'|'c'|'cap'} key - パラメータ名。
  * @param {number} fallback - 値も数式も未設定の場合に表示する既定値。
  * @returns {string} HTML属性値として安全な表示文字列。
  */
@@ -131,6 +131,21 @@ const NODE_TYPES_UI = {
     defaults: () => ({}),
     paramsUI: () => "",
   },
+  sqrtlinear: {
+    label: "f(x)=xa+b+c√x",
+    defaults: () => ({ a: 0.3, b: 10, c: 1 }),
+    paramsUI: (node, targetArgs) => `
+      <label class="flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-gray-500">a:</span>
+        <input type="text" value="${paramFieldValue(node, "a", 0.3)}" placeholder="${PARAM_EXPR_PLACEHOLDER}" title="${PARAM_EXPR_HINT}" class="sheet-input w-24 text-left font-mono rounded" onchange="updateParam(this, ${targetArgs}, 'a')">
+      </label>
+      <label class="flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-gray-500">b:</span>
+        <input type="text" value="${paramFieldValue(node, "b", 10)}" placeholder="${PARAM_EXPR_PLACEHOLDER}" title="${PARAM_EXPR_HINT}" class="sheet-input w-24 text-left font-mono rounded" onchange="updateParam(this, ${targetArgs}, 'b')">
+      </label>
+      <label class="flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-gray-500">c:</span>
+        <input type="text" value="${paramFieldValue(node, "c", 1)}" placeholder="${PARAM_EXPR_PLACEHOLDER}" title="${PARAM_EXPR_HINT}" class="sheet-input w-24 text-left font-mono rounded" onchange="updateParam(this, ${targetArgs}, 'c')">
+      </label>
+    `,
+  },
 };
 
 /**
@@ -156,7 +171,8 @@ function nodeTypeOptionsHtml(selectedType) {
  *   - kind: 'node'   個別ステップ。col ('a' | 'b') で補正関数A/近似関数Bどちらに属するかを持つ。
  *   - kind: 'common' 共通行。candidates (複数の候補関数) を持ち、A列・B列の両方に
  *                    同一のタイミングで同一の候補関数が適用される。
- *   各要素の type は 'linear' (f(x)=xa+b) | 'softcap' (f(x)=softcap(x)) | 'floor' (f(x)=floor(x))。
+ *   各要素の type は 'linear' (f(x)=xa+b) | 'softcap' (f(x)=softcap(x)) |
+ *   'floor' (f(x)=floor(x)) | 'sqrtlinear' (f(x)=xa+b+c√x)。
  *
  * draggedId: D&Dで現在ドラッグ中の要素のid (ドラッグしていなければ null)。
  * results:   直近の executeSearch() で見つかった、A(x)≠B(x) となる反例の一覧。
@@ -780,7 +796,7 @@ function updateItem(id, key, val) {
  * @param {HTMLInputElement} inputEl - 入力欄自身 (onchange の this)。
  * @param {string} id - 対象の item id (個別ノード自身、または共通行のid)。
  * @param {?number} candIdx - 共通行の候補インデックス。個別ノードの場合は null。
- * @param {'a'|'b'|'cap'} key - 更新するパラメータ名。
+ * @param {'a'|'b'|'c'|'cap'} key - 更新するパラメータ名。
  */
 function updateParam(inputEl, id, candIdx, key) {
   const item = AppState.items.find((i) => i.id === id);
@@ -809,7 +825,7 @@ function updateParam(inputEl, id, candIdx, key) {
 }
 
 /**
- * ノード(または共通行の候補)から、数式表示用のフィールド(aExpr/bExpr/capExpr)を
+ * ノード(または共通行の候補)から、数式表示用のフィールド(aExpr/bExpr/cExpr/capExpr)を
  * 取り除く。種別(type)変更で既定パラメータへリセットする際に、変更前の種別で
  * 入力されていた数式が入力欄に残るのを防ぐために呼ぶ。
  *
@@ -818,6 +834,7 @@ function updateParam(inputEl, id, candIdx, key) {
 function clearParamExprs(target) {
   delete target.aExpr;
   delete target.bExpr;
+  delete target.cExpr;
   delete target.capExpr;
 }
 
