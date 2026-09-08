@@ -44,6 +44,29 @@
     </header>
 
     <main class="max-w-[1400px] mx-auto px-3 mt-4 flex flex-col gap-4">
+      <!-- 構成の入出力 -->
+      <section
+        class="bg-bg-panel sheet-border px-3 py-2 rounded flex flex-wrap items-center gap-2"
+      >
+        <button
+          onclick="copyConfigAsJson()"
+          title="入力状態とパイプラインをJSONとしてクリップボードにコピーします"
+          class="text-xs text-black bg-white/70 px-2 py-0.5 sheet-border rounded hover:opacity-80 transition shrink-0"
+        >
+          構成をコピー
+        </button>
+        <span class="text-xs text-gray-600 shrink-0">復元:</span>
+        <input
+          type="text"
+          id="importText"
+          spellcheck="false"
+          placeholder="ここに構成のJSONを貼り付けると読み込みます"
+          onchange="importConfigFromText()"
+          class="sheet-input flex-1 min-w-[16rem] rounded font-mono text-xs"
+        />
+        <span id="importStatus" class="text-xs text-gray-600"></span>
+      </section>
+
       <!-- 1. 基本攻撃力 -->
       <section class="bg-bg-panel sheet-border p-3 rounded">
         <div

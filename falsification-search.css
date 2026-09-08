@@ -44,6 +44,23 @@ input.steppable[type="number"] {
 }
 
 /*
+  構成の読み込みで実際に書き換わった要素を一瞬だけ強調する
+  (falsification-search.js の applyConfig())。読み込んだことを文言で伝える代わりに
+  「どこが変わったか」をその場で見せるための表示なので、色はサイト共通の
+  藤色(emp-1 #B4A7D6)を薄く敷くだけに留める。
+  入力欄では .sheet-input:focus の背景色を上回る必要があるため、それより後に置く。
+*/
+.flash-applied {
+  /*
+    補正ステップのカードは自前の背景色(bg-form-a / bg-form-b / bg-emp-4 などの
+    Tailwindユーティリティ)を持つ。それらと同じ詳細度では、Tailwind CDNが実行時に
+    挿入するスタイルの方が後に来て打ち消されてしまうため !important で上書きする。
+  */
+  background-color: rgba(180, 167, 214, 0.35) !important;
+  transition: background-color 150ms ease-out;
+}
+
+/*
   パラメータ入力欄(a/b/cap)に数式として解釈できない文字列が入っている状態
   (falsification-search.js の updateParam() が付与)。その欄の値は直前の有効値の
   ままで探索に使われるため、表示と実際の値が食い違っていることが一目で分かるよう
