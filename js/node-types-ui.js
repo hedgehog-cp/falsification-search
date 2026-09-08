@@ -4,19 +4,7 @@
  */
 
 /**
- * 補正ステップの種別ごとのUI関心事(<select>の選択肢ラベル、種別変更時の
- * デフォルトパラメータ、パラメータ入力欄のHTML)を1箇所に集約したレジストリ。
- * 計算ロジック(apply)は search-core.js の NODE_TYPES(Web Workerとも共有)に
- * ある。キー(linear/softcap/floor)は両者で対応させてあり、ノード1件分の
- * 種別を扱う際は基本的に NODE_TYPES_UI[type] と NODE_TYPES[type] の両方を
- * (必要な方だけ)参照することになる。
- *
- * - label:    <select>の選択肢に表示する文字列。
- * - defaults: 種別変更時にリセットするパラメータ (a/b や cap) を返す。
- * - paramsUI: パラメータ入力欄のHTML断片を返す (getParamsUI から呼ばれる)。
- *             入力欄は type="number" ではなく type="text" とし、値は数式
- *             (expr-parser.js の evaluateExpression() が解釈できる記法) として
- *             updateParam() が評価する。
+ * 種別を1つ足すときは、ここと js/search-core.js の NODE_TYPES の両方に足す。
  *
  * @type {Record<string, {
  *   label: string,
@@ -54,17 +42,8 @@ const NODE_TYPES_UI = {
 };
 
 /**
- * パラメータ入力欄(a/b/cap)に表示する文字列を返す。
- *
- * 数式で入力されたパラメータは「入力された数式そのもの(node.aExpr等)」と
- * 「その評価値(node.a等)」の両方を持つ(updateParam()参照)。欄には評価値では
- * なく数式の方を出し、再描画(D&Dによる並び替え、Undo、種別変更)をまたいでも
- * 利用者が書いた式のまま編集を続けられるようにする。
- *
- * @param {object} node - 対象のノードまたは共通行候補。
- * @param {'a'|'b'|'c'|'cap'} key - パラメータ名。
- * @param {number} fallback - 値も数式も未設定の場合に表示する既定値。
- * @returns {string} HTML属性値として安全な表示文字列。
+ * 評価値ではなく入力された数式の方を出す。並び替え・Undo・種別変更で欄を作り直しても
+ * 書いた式のまま編集を続けられるようにするため。
  */
 function paramFieldValue(node, key, fallback) {
   const expr = node[key + "Expr"];
@@ -73,18 +52,8 @@ function paramFieldValue(node, key, fallback) {
 }
 
 /**
- * パラメータ入力欄(a/b/c/cap)1つ分のHTMLを返す。
- *
- * 数式を書ける欄なので type="text" とし、値が数値のときだけ現れる増減ボタンを
- * 添える(stepExprField()参照)。ボタンは入力欄の中に重ねるため、位置決め用の
- * 入れ物(.stepper-wrap)で包む。
- *
- * @param {object} node - 対象のノードまたは共通行候補。
- * @param {'a'|'b'|'c'|'cap'} key - パラメータ名。
- * @param {number} fallback - 未設定の場合に表示する既定値。
- * @param {number} step - 増減ボタン・↑↓キーでの増減幅。
- * @param {string} targetArgs - updateParam() に渡す対象の指定(getParamsUI()参照)。
- * @returns {string} 入力欄のHTML。
+ * 数式を書ける欄なので type="text"。増減ボタンは入力欄の中に重ねるため、
+ * 位置決め用の入れ物(.stepper-wrap)で包む。
  */
 function paramFieldHtml(node, key, fallback, step, targetArgs) {
   const value = paramFieldValue(node, key, fallback);
@@ -101,13 +70,6 @@ function paramFieldHtml(node, key, fallback, step, targetArgs) {
       </label>`;
 }
 
-/**
- * NODE_TYPES_UI の全種別を <option> タグの並びとして返す。
- * 個別ノードカードの種別セレクトと、共通行候補の種別セレクトの両方から呼ばれる。
- *
- * @param {string} selectedType - 現在選択中の種別キー ('linear' 等)。
- * @returns {string} <option>タグを連結したHTML文字列。
- */
 function nodeTypeOptionsHtml(selectedType) {
   return Object.entries(NODE_TYPES_UI)
     .map(
@@ -117,19 +79,9 @@ function nodeTypeOptionsHtml(selectedType) {
     .join("");
 }
 
-/**
- * ノード(または共通行の候補)の種別(type)に応じたパラメータ入力欄のHTML断片を返す。
- * 実体は NODE_TYPES_UI[node.type].paramsUI() への委譲。種別ごとのUIを個別に
- * 分岐させず1箇所(NODE_TYPES_UI)にまとめてあるので、ここでは呼び出すだけでよい。
- *
- * @param {object} node - type/a/b/cap を持つノードまたは候補オブジェクト。
- * @param {?string} [parentId] - 共通行の候補の場合、その共通行のid。個別ノードの場合は null。
- * @param {?number} [candIdx] - 共通行の候補の場合、その候補のインデックス。個別ノードの場合は null。
- * @returns {string} パラメータ入力欄のHTML文字列。
- */
 function getParamsUI(node, parentId = null, candIdx = null) {
-  // updateParam() の第2・第3引数(対象の指定)。個別ノードは candIdx を null に
-  // することで「共通行の候補ではない」ことを表す。
+  // updateParam() の第2・第3引数。個別ノードは candIdx を null にして
+  // 「共通行の候補ではない」ことを表す。
   const targetArgs =
     parentId !== null ? `'${parentId}', ${candIdx}` : `'${node.id}', null`;
 

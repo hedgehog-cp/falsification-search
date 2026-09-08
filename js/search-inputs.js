@@ -3,11 +3,6 @@
  */
 
 /**
- * 「1. 基本攻撃力」セクションの5入力欄(探索範囲N・改修スロット数S・最低保証火力・
- * 表示火力・表示雷装)を読み取って返す。updateEstimates() と executeSearch() が
- * 同じ5つの getElementById(...).value 読み取りを必要とするため共通化してある
- * (updateEstimatesはN・Sしか使わないが、呼び出し側で必要な分だけ分割代入すればよい)。
- *
  * @returns {{ N: number, S: number, slotAtMost: boolean, base: number, fp: number,
  *   tp: number, fixedStar: {val: number, label: string} }}
  */
@@ -41,18 +36,14 @@ function readSlotSelection() {
 }
 
 /**
- * 改修効果欄(#fixedStar)を読み取り、加算値と表示ラベルを返す。
+ * スロットによる列挙と違い、この値は全ての組み合わせへ常に加算される。入力された
+ * 文字列をラベルとして持ち回るのは、結果テーブルの「改修効果式」に
+ * 1.5sqrt(3)+0.2*3 のように何を足した結果かをそのまま出すため。
  *
- * 改修スロットによる列挙(buildStarBonuses)と違い、この欄の値は全ての組み合わせに
- * 常に加算される。値と一緒に入力された文字列そのものをラベルとして持ち回るのは、
- * 結果テーブルの「改修効果式」に 1.5sqrt(3)+0.2*3 のように「何を足した結果か」を
- * そのまま出すため。
+ * 解釈できない入力では0を返すが、その状態では executeSearch() が .input-error を
+ * 見て探索を中断するため、この値は使われない。
  *
- * 空欄は0として扱う。数式として解釈できない場合も0を返すが、その状態では
- * executeSearch() が .input-error を見て探索を中断するため、この値は使われない。
- *
- * @returns {{ val: number, label: string }} 加算値と、入力された数式そのもの
- *   (空欄・0 の場合は空文字。ラベルに足す意味がないため)。
+ * @returns {{ val: number, label: string }} 空欄・0 のときラベルは空文字。
  */
 function readFixedStar() {
   const el = document.getElementById("fixedStar");
@@ -69,17 +60,14 @@ function readFixedStar() {
 }
 
 /**
- * 現在の入力値(N, S, 改修計算関数の選択状況, 共通行の候補数)から
- * 総探索パターン数を概算し、#estimateDisplay に表示する。
+ *   総パターン数 = (N+1) × 改修効果のパターン数 × Π(共通行ごとの候補数)
  *
- * 計算式は
- *   総パターン数 = (N+1) × 改修関数パターン数 × Π(共通行ごとの候補関数数)
- * である。改修関数パターン数は、各スロットが独立に「改修計算関数×★値」を選べる
- * (search-core.js の buildStarBonuses()参照)ことを踏まえ、選択中の関数数をF、
- * スロット数をSとして重複組み合わせ H(10F, S) で計算する(「1個の選択肢」が
- * 10通りの★値ではなく「関数×★値」の10F通りになるため)。「0〜S枠」を選んで
- * いる場合は k=0..S の総和になる。
- * この式は buildStarBonuses() が実際に列挙するパターン数と一致させること。
+ * 改修効果のパターン数は、選択中の改修計算関数の数をFとして重複組み合わせ
+ * H(10F, S)。1個の選択肢が★値の10通りではなく「関数×★値」の10F通りになるのは、
+ * スロットごとに関数と★値を独立に選べるため(buildStarBonuses()参照)。
+ * 「0〜S枠」なら k=0..S の総和。
+ *
+ * この式は buildStarBonuses() が実際に列挙する数と必ず一致させること。
  */
 function updateEstimates() {
   const { N, S, slotAtMost } = readBaseInputs();

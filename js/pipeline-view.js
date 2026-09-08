@@ -2,10 +2,6 @@
  * 反証可能火力探索 — パイプライン(AppState.items)のDOMへの描画と、ドラッグ&ドロップによる並び替え。
  */
 
-/**
- * STAR_FORMULAS の各候補をチェックボックスとして #formulaCheckboxes に描画する。
- * 初期表示では改修計算関数候補は全てチェック済みにする(一部だけ既定でONにする理由がないため)。
- */
 function renderFormulas() {
   const container = document.getElementById("formulaCheckboxes");
   container.innerHTML = STAR_FORMULAS.map(
@@ -18,15 +14,7 @@ function renderFormulas() {
   ).join("");
 }
 
-/**
- * AppState.items の内容に基づき #pipelineContainer を再構築する。
- *
- * items を先頭から走査し、'common' はそのまま1行として描画、
- * 連続する 'node' はまとめて1つの2カラム(A列/B列)セクションとして描画する
- * (=common行の間に挟まれた node の並びが、パイプライン上での見た目のグループになる)。
- * 補正関数A/近似関数Bの構成が完全一致しているかどうかの警告はここでは扱わない。
- * 判定は探索実行時に executeSearch() が行い、alert() で伝える。
- */
+/** 共通行に挟まれた node の並びが、そのまま見た目のグループ(2カラム)になる。 */
 function renderPipeline() {
   const container = document.getElementById("pipelineContainer");
   container.innerHTML = "";
@@ -49,12 +37,6 @@ function renderPipeline() {
   }
 }
 
-/**
- * 連続する 'node' 要素の集まりを、A列/B列の2カラムDOMにまとめて生成する。
- *
- * @param {Array<object>} nodes - 連続する node 要素 (col='a' と col='b' が混在してよい)。
- * @returns {HTMLElement} A列/B列2カラムのセクション要素。
- */
 function createNodeSectionDOM(nodes) {
   // section / colA / colB はレイアウト用の入れ物であり、それ自体が
   // 独立した「補正ステップ」ではないため sheet-border は付けない。
@@ -96,20 +78,8 @@ function createNodeSectionDOM(nodes) {
 }
 
 /**
- * 個別ノード1件分のカードDOMを生成する。
- * 名称入力欄の値は escapeHtml() を通し、名称にダブルクォート等が含まれても
- * HTML構造が壊れないようにしている。
- *
- * レイアウトは2段構成:
- *   1行目(見出し行): ドラッグハンドル + 名称入力(残り幅に伸縮) + 削除[x]ボタン
- *   2行目(設定行):   種別セレクト + パラメータ入力(a/b または cap)
- * 名称入力欄は固定幅ではなく可変幅(flex-1)にする。固定幅にすると種別セレクトや
- * パラメータと幅を奪い合い、ウィンドウ幅が1400px未満(一般的なノートPC等)では
- * カード単位の横スクロールが常態化して削除[x]ボタンが列の外へ見切れる。
- * 各行内では折り返さない(1行の横並び)という制約は行単位で維持する。
- *
- * @param {object} node - AppState.items 中の kind:'node' 要素。
- * @returns {HTMLElement} ノードカード要素。
+ * 名称入力欄は可変幅(flex-1)にする。固定幅にすると種別セレクトやパラメータと幅を
+ * 奪い合い、ウィンドウ幅1400px未満では横スクロールが常態化して削除ボタンが見切れる。
  */
 function createNodeDOM(node) {
   const el = document.createElement("div");
@@ -147,13 +117,6 @@ function createNodeDOM(node) {
   return el;
 }
 
-/**
- * 共通行1件分(見出し行 + 候補関数リスト)のカードDOMを生成する。
- * 共通行の名称・各候補の名称はいずれも escapeHtml() を通す。
- *
- * @param {object} item - AppState.items 中の kind:'common' 要素。
- * @returns {HTMLElement} 共通行カード要素。
- */
 function createCommonDOM(item) {
   // 共通行ラッパー(1回)と各候補行(1回)の2段構成に留め、
   // node card 側と同様に枠線の入れ子を最小限にする。
@@ -210,13 +173,6 @@ function createCommonDOM(item) {
 // リサイズ・再配置して重ねる方式にしている
 // (border を付け替えると要素のボックスサイズが変わってガタつくため)。
 
-/**
- * 挿入ラインインジケーター(#dropIndicatorLine)を指定した位置・幅で表示する。
- *
- * @param {number} top - viewport基準のY座標(px)。
- * @param {number} left - viewport基準のX座標(px)。
- * @param {number} width - ラインの幅(px)。
- */
 function showIndicatorLine(top, left, width) {
   const line = document.getElementById("dropIndicatorLine");
   if (!line) return;
@@ -226,18 +182,11 @@ function showIndicatorLine(top, left, width) {
   line.style.display = "block";
 }
 
-/** 挿入ラインインジケーターを非表示にする。 */
 function clearIndicators() {
   const line = document.getElementById("dropIndicatorLine");
   if (line) line.style.display = "none";
 }
 
-/**
- * ドラッグ開始時のハンドラ。AppState.draggedId にドラッグ対象のidを記録する。
- *
- * @param {DragEvent} e
- * @param {string} id - ドラッグ対象要素(node または common)のid。
- */
 function onDragStart(e, id) {
   e.stopPropagation();
   AppState.draggedId = id;
@@ -245,14 +194,11 @@ function onDragStart(e, id) {
 }
 
 /**
- * ドラッグ中の要素が他の要素上を通過した際のハンドラ。
- * ドロップ可否の判定と、挿入ライン(showIndicatorLine)の位置・幅の計算を行う。
- *
- * 列を越えた個別ノードの移動は禁止のため、その場合は e.preventDefault() を呼ばずに
- * ブラウザ標準の「ここにはドロップできない」表示に任せ、drop イベントも発生させない。
+ * 列を越えた移動は禁止なので、その場合は preventDefault() を呼ばない。ブラウザ標準の
+ * 「ドロップできない」表示に任せ、dropイベント自体を起こさせない。
  *
  * @param {DragEvent} e
- * @param {string} targetId - ドラッグ中の要素がホバーしている対象要素のid。
+ * @param {string} targetId - ホバーしている要素のid。
  */
 function onElementDragOver(e, targetId) {
   if (!AppState.draggedId || AppState.draggedId === targetId) return;
@@ -305,14 +251,7 @@ function onElementDragOver(e, targetId) {
   showIndicatorLine(top, left, width);
 }
 
-/**
- * ドロップ時のハンドラ。AppState.items 内でドラッグ対象を取り除き、
- * ドロップ位置(targetId の前後)へ挿入し直すことで並び替えを実現する。
- * スワップ(位置の交換)ではなく、常にインサート(割り込み挿入)動作である。
- *
- * @param {DragEvent} e
- * @param {string} targetId - ドロップ先要素のid。
- */
+/** 位置の交換ではなく、取り除いて割り込ませる。 */
 function onElementDrop(e, targetId) {
   if (!AppState.draggedId || AppState.draggedId === targetId) return;
 
@@ -358,25 +297,13 @@ function onElementDrop(e, targetId) {
   renderPipeline();
 }
 
-/**
- * A列/B列の背景(カードが無い領域)上をドラッグ中に通過した際のハンドラ。
- * ドロップを許可するために e.preventDefault() のみ行う。
- *
- * @param {DragEvent} e
- */
+/** ドロップを許可するために preventDefault() だけ行う。 */
 function onContainerDragOver(e) {
   if (!AppState.draggedId) return;
   e.preventDefault();
 }
 
-/**
- * A列/B列の背景(カードが無い領域)へドロップした際のハンドラ。
- * 列を越えた移動を禁止しているため、ここでは col を変更しない
- * (カード同士の並び替え自体は onElementDrop 側で行う)。
- *
- * @param {DragEvent} e
- * @param {'a'|'b'} _targetCol - ドロップ先の列 (現状は未使用)。
- */
+/** 列を越えた移動は禁止のため col は変えない。並び替え自体は onElementDrop が行う。 */
 function onContainerDrop(e, _targetCol) {
   if (!AppState.draggedId) return;
   e.preventDefault();
