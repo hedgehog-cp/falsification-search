@@ -18,10 +18,15 @@
  *
  * 【文法】(EBNF風。空白は字句解析で読み飛ばす)
  *   expression := term (("+" | "-") term)*
- *   term       := unary (("*" | "/") unary)*
+ *   term       := unary (("*" | "/" | ε) unary)*
  *   unary      := ("+" | "-") unary | primary
  *   primary    := NUMBER | "sqrt" "(" expression ")" | "(" expression ")"
  *   NUMBER     := digits ["." digits] | "." digits   (指数表記 1e3 は受け付けない)
+ *
+ * term の ε は乗算記号の省略(1.5sqrt(3) = 1.5*sqrt(3)、2(3+4) = 2*(3+4))である。
+ * 省略を認めるのは次が "(" か "sqrt" のときだけで、数値が並ぶ場合(1 2)は認めない。
+ * 数値の並びは掛け算のつもりというより打ち間違いであることが多く、
+ * 黙って積として解釈すると誤りに気付けないため。
  */
 
 /**
@@ -109,16 +114,24 @@ function evaluateExpression(src) {
     return parsePrimary();
   };
 
-  /** term := unary (("*" | "/") unary)* */
+  /** term := unary (("*" | "/" | ε) unary)* */
   const parseTerm = () => {
     let value = parseUnary();
     for (;;) {
       skipSpaces();
       const op = text[pos];
-      if (op !== "*" && op !== "/") return value;
-      pos++;
-      const rhs = parseUnary();
-      value = op === "*" ? value * rhs : value / rhs;
+      if (op === "*" || op === "/") {
+        pos++;
+        const rhs = parseUnary();
+        value = op === "*" ? value * rhs : value / rhs;
+        continue;
+      }
+      // 乗算記号の省略(1.5sqrt(3) / 2(3+4))。
+      if (op === "(" || text.startsWith("sqrt", pos)) {
+        value = value * parseUnary();
+        continue;
+      }
+      return value;
     }
   };
 

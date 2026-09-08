@@ -1056,6 +1056,32 @@ function normalizeIntInput(el) {
 }
 
 /**
+ * 数式を受け付ける入力欄の内容を検証し、解釈できなければ赤枠にする。
+ *
+ * パイプラインのパラメータ欄(updateParam)と違い、値を state へ持たずに入力欄
+ * そのものを唯一の保管場所とする欄(基本攻撃力セクションの改修効果欄など)向け。
+ * 値は読み取り時(readBaseInputs)に評価する。
+ *
+ * 解釈できない入力が残ったまま探索を実行しようとした場合は executeSearch() が
+ * .input-error を検出して中断する。
+ *
+ * @param {HTMLInputElement} el - 対象の入力欄。
+ * @returns {boolean} 数式として解釈できれば true。
+ */
+function validateExprField(el) {
+  const raw = el.value.trim();
+  const result = raw === "" ? { ok: true, value: 0 } : evaluateExpression(raw);
+  if (!result.ok) {
+    el.classList.add("input-error");
+    el.title = "数式として解釈できません。" + PARAM_EXPR_HINT;
+    return false;
+  }
+  el.classList.remove("input-error");
+  el.title = `= ${result.value}\n${PARAM_EXPR_HINT}`;
+  return true;
+}
+
+/**
  * 「1. 基本攻撃力」セクションの5入力欄(探索範囲N・改修スロット数S・最低保証火力・
  * 表示火力・表示雷装)を読み取って返す。updateEstimates() と executeSearch() が
  * 同じ5つの getElementById(...).value 読み取りを必要とするため共通化してある
@@ -1070,7 +1096,36 @@ function readBaseInputs() {
     base: parseInt(document.getElementById("baseVal").value) || 0,
     fp: parseInt(document.getElementById("fpVal").value) || 0,
     tp: parseInt(document.getElementById("tpVal").value) || 0,
+    fixedStar: readFixedStar(),
   };
+}
+
+/**
+ * 改修効果欄(#fixedStar)を読み取り、加算値と表示ラベルを返す。
+ *
+ * 改修スロットによる列挙(buildStarBonuses)と違い、この欄の値は全ての組み合わせに
+ * 常に加算される。値と一緒に入力された文字列そのものをラベルとして持ち回るのは、
+ * 結果テーブルの「改修効果式」に 1.5sqrt(3)+0.2*3 のように「何を足した結果か」を
+ * そのまま出すため。
+ *
+ * 空欄は0として扱う。数式として解釈できない場合も0を返すが、その状態では
+ * executeSearch() が .input-error を見て探索を中断するため、この値は使われない。
+ *
+ * @returns {{ val: number, label: string }} 加算値と、入力された数式そのもの
+ *   (空欄・0 の場合は空文字。ラベルに足す意味がないため)。
+ */
+function readFixedStar() {
+  const el = document.getElementById("fixedStar");
+  if (!el) return { val: 0, label: "" };
+
+  const raw = el.value.trim();
+  if (raw === "") return { val: 0, label: "" };
+
+  const result = evaluateExpression(raw);
+  if (!result.ok || result.value === 0) {
+    return { val: result.ok ? result.value : 0, label: "" };
+  }
+  return { val: result.value, label: raw };
 }
 
 /**
@@ -1187,7 +1242,7 @@ function executeSearch() {
     );
   }
 
-  const { N, S, base, fp, tp } = readBaseInputs();
+  const { N, S, base, fp, tp, fixedStar } = readBaseInputs();
 
   const estStr = document
     .getElementById("estimateDisplay")
@@ -1216,7 +1271,7 @@ function executeSearch() {
   setPipelineEditingLocked(true);
 
   setTimeout(() => {
-    runSearchParallel(N, S, base, fp, tp)
+    runSearchParallel(N, S, base, fp, tp, fixedStar)
       .catch((err) => {
         console.error(err);
         alert(
@@ -1405,14 +1460,15 @@ function mergeResultsAndRender(resultsPerChunk) {
  * @param {number} base - 最低保証火力|夜偵。
  * @param {number} fp - 表示火力。
  * @param {number} tp - 表示雷装。
+ * @param {{val:number, label:string}} fixedStar - 常に加算する改修効果(readFixedStar()の結果)。
  * @returns {Promise<void>} 計算・結果統合・描画が完了したら解決する。
  */
-function runSearchParallel(N, S, base, fp, tp) {
+function runSearchParallel(N, S, base, fp, tp, fixedStar) {
   const formulaIds = Array.from(
     document.querySelectorAll(".formula-cb:checked"),
   ).map((cb) => cb.value);
   const selectedFns = resolveFormulas(formulaIds);
-  const starBonuses = buildStarBonuses(S, selectedFns);
+  const starBonuses = buildStarBonuses(S, selectedFns, fixedStar);
   const paths = generateExecutionPaths(AppState.items);
 
   const total = N + 1;

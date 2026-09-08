@@ -182,15 +182,29 @@ function getStarCombinations(arr, k) {
  * 取る(スロット自体を区別しないため、順序を持たない多重集合として扱う)。
  * ★値の範囲は1〜10とする(★0は改修効果なしであり、探索対象に含めない)。
  *
+ * 固定の改修効果(fixedStar、基本攻撃力セクションの改修効果欄)は、スロットの
+ * 組み合わせによらず常に加算される。列挙の対象ではないため候補としては扱わず、
+ * ここで全ての組み合わせの合計値とラベルに畳み込む。
+ *
  * @param {number} S - 改修スロット数。
  * @param {Array<{id:string,label:string,fn:Function,applied:Function}>} selectedFns
  *   選択中の改修計算関数(STAR_FORMULASのサブセット)。
+ * @param {{val:number, label:string}} [fixedStar] - 常に加算する改修効果と、その
+ *   表示ラベル(入力された数式そのもの)。ラベルが空文字なら表示には足さない。
  * @returns {Array<{val:number, label:string}>}
  */
-function buildStarBonuses(S, selectedFns) {
+function buildStarBonuses(S, selectedFns, fixedStar) {
+  const fixedVal = fixedStar ? fixedStar.val : 0;
+  const fixedLabel = fixedStar ? fixedStar.label : "";
+  const withFixed = (val, label) => ({
+    val: val + fixedVal,
+    label: fixedLabel ? (label ? `${fixedLabel}+${label}` : fixedLabel) : label,
+  });
+
   const starBonuses = [];
   if (S === 0) {
-    starBonuses.push({ val: 0, label: "0" });
+    // スロットが無い場合の組み合わせは1通り。固定の改修効果だけが乗る。
+    starBonuses.push(withFixed(0, fixedLabel ? "" : "0"));
     return starBonuses;
   }
 
@@ -211,7 +225,7 @@ function buildStarBonuses(S, selectedFns) {
     const label = combo
       .map((choice) => choice.fnObj.applied(choice.star))
       .join("+");
-    starBonuses.push({ val: sum, label: label });
+    starBonuses.push(withFixed(sum, label));
   }
   return starBonuses;
 }
