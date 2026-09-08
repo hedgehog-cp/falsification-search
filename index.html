@@ -27,7 +27,7 @@
       };
     </script>
 
-    <link rel="stylesheet" href="falsification-search.css" />
+    <link rel="stylesheet" href="css/app.css" />
   </head>
   <body class="bg-bg-main text-gray-800 text-sm min-h-screen pb-20">
     <!-- D&D 挿入ラインインジケーター本体（1個だけ生成し、JSで位置とサイズを動かして使い回す） -->
@@ -440,8 +440,9 @@
       </section>
     </main>
 
-    <script src="expr-parser.js"></script>
-    <script src="search-core.js"></script>
-    <script src="falsification-search.js"></script>
+    <!-- 後のファイルが前のファイルの定義を参照するため、この順序で読み込む。 -->
+    <script src="js/expr-parser.js"></script>
+    <script src="js/search-core.js"></script>
+    <script src="js/app.js"></script>
   </body>
 </html>

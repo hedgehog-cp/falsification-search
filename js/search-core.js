@@ -1,20 +1,20 @@
 /**
- * 反証可能火力探索 — メインスレッドとWeb Worker(search-worker.js)の両方から
+ * 反証可能火力探索 — メインスレッドとWeb Worker(js/search-worker.js)の両方から
  * 共有される計算ロジック。
  *
- * 総当たり探索(runSearchParallel、falsification-search.js参照)は複数の
+ * 総当たり探索(runSearchParallel、js/app.js参照)は複数の
  * Web Workerに分割して並列実行するが、Workerはメインスレッドの関数・クロージャを
  * 直接参照できない(postMessageで運べるのは構造化複製可能なデータのみで、
  * 関数は複製できない)。そのため NODE_TYPES/STAR_FORMULAS のように apply/fn 等の
  * 関数を値として持つ定義や、それらに依存する計算関数は、メインスレッド用ファイル
- * (falsification-search.js)とワーカー用ファイル(search-worker.js)の双方から
+ * (js/app.js)とワーカー用ファイル(js/search-worker.js)の双方から
  * 同一の実体を読み込めるよう、この独立したファイルに切り出してある。
  *
  * 読み込み方法:
- *   - メインスレッド: index.html で <script src="search-core.js"> を
- *     falsification-search.js より先に読み込み、以下の定義をグローバル変数・
+ *   - メインスレッド: index.html で <script src="js/search-core.js"> を
+ *     js/app.js より先に読み込み、以下の定義をグローバル変数・
  *     グローバル関数として共有する。
- *   - Worker: search-worker.js の先頭で importScripts('search-core.js') する
+ *   - Worker: js/search-worker.js の先頭で importScripts('search-core.js') する
  *     (Workerには <script> タグの代わりにこの仕組みを使う)。
  */
 
@@ -89,7 +89,7 @@ function resolveFormulas(formulaIds) {
  *
  * Workerが必要とするのは apply だけなので、ここには apply のみを置く。
  * 種別ごとのUI関心事(<select>の選択肢・パラメータ入力欄・種別変更時の
- * デフォルト値リセット)は falsification-search.js の NODE_TYPES_UI が持つ。
+ * デフォルト値リセット)は js/app.js の NODE_TYPES_UI が持つ。
  * 種別キーは両者で対応させてあり、UI側の呼び出し元は NODE_TYPES_UI[type] を見る。
  * 新しい種別を追加するときは、この2箇所の両方に足す必要がある。
  *
@@ -171,7 +171,7 @@ function getStarCombinations(arr, k) {
  *
  * 各要素は「その組み合わせでの改修効果の合計値(val)」と「内訳の表示ラベル
  * (label、例: "1*sqrt(1)+0.2*3")」を持つ。合計値のtoFixed()は保存時ではなく
- * 表示時(falsification-search.js の renderTable()/copyResultsAsTsv())に
+ * 表示時(js/app.js の renderTable()/copyResultsAsTsv())に
  * 行うため、labelには合計値の文字列を含めない。
  *
  * 各スロットは「改修計算関数」と「★値」を独立に選べる(同じ探索パターン内で
@@ -267,7 +267,7 @@ function applyPipeline(x, steps) {
  * B列パスの両方の対応する位置に同一のものとして挿入・合成される。
  *
  * メインスレッドの AppState.items を直接読まず items を引数で受け取るのは、
- * この関数がWorker側(search-worker.jsから postMessage で渡された items)からも
+ * この関数がWorker側(js/search-worker.jsから postMessage で渡された items)からも
  * 呼ばれるため(Workerはメインスレッドのグローバル変数 AppState を参照できない)。
  *
  * pathA/pathB/names はいずれも items のインデックス昇順(=パイプライン上の
@@ -320,8 +320,8 @@ function generateExecutionPaths(items, idx = 0) {
  * 改修値の組み合わせ(starBonuses)とパイプラインの分岐パターン(paths)から、
  * 反復変数 i∈[iStart,iEnd] の範囲で A(x)≠B(x) となる反例を計算する。
  *
- * search-worker.js(Worker内)からも、Web Workerが使えない環境でのフォールバック
- * (falsification-search.js の runSearchParallel、file://で直接開いた場合など)
+ * js/search-worker.js(Worker内)からも、Web Workerが使えない環境でのフォールバック
+ * (js/app.js の runSearchParallel、file://で直接開いた場合など)
  * からも、この同一の実体を呼び出す。ループ本体を1箇所にまとめることで、
  * 並列(Worker)経路と非並列(フォールバック)経路の計算結果が食い違う心配がない。
  *

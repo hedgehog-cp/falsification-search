@@ -8,10 +8,10 @@
  *   探索対象は式そのものではなく、式に投入する引数 x を構成する各パラメータの組み合わせである。
  *
  * 依存ファイル:
- *   search-core.js — NODE_TYPES/STAR_FORMULAS等、Web Worker(search-worker.js)と
+ *   js/search-core.js — NODE_TYPES/STAR_FORMULAS等、Web Worker(search-worker.js)と
  *   共有する計算ロジック。index.htmlでこのファイルより先に読み込む必要がある
- *   (詳細はsearch-core.js冒頭のコメント参照)。
- *   expr-parser.js — パラメータ入力欄(a/b/cap)に書かれた数式の評価
+ *   (詳細はjs/search-core.js冒頭のコメント参照)。
+ *   js/expr-parser.js — パラメータ入力欄(a/b/cap)に書かれた数式の評価
  *   (evaluateExpression)。同じくindex.htmlでこのファイルより先に読み込む。
  *
  * 構成 (各セクション見出しの番号は本ファイル内の見出しコメントに対応):
@@ -1446,7 +1446,7 @@ function splitIntoChunks(total, workerCount) {
  */
 function runWorkerChunk(chunk, payload) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker("search-worker.js");
+    const worker = new Worker("js/search-worker.js");
     worker.onmessage = (e) => {
       worker.terminate();
       resolve(e.data.results);
