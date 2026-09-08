@@ -58,6 +58,63 @@ function escapeHtml(str) {
 // === 1. マスターデータ・状態定義 ===
 // STAR_FORMULAS の定義本体は search-core.js を参照(ファイル先頭コメント参照)。
 
+/**
+ * 文字列が「数式ではない、そのままの数値」かどうかを判定する。
+ *
+ * 増減(スピン)は数値のときだけ効かせる。sqrt(2)*10/3+14 のような数式を増減すると
+ * 式そのものを書き換えることになり、何を意図した値だったのかが失われるため。
+ *
+ * @param {string} text - 入力欄の文字列。
+ * @returns {boolean}
+ */
+function isPlainNumber(text) {
+  return /^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(text.trim());
+}
+
+/**
+ * 入力欄の値が数値かどうかに応じて、増減ボタンの表示を切り替える。
+ * 入力のたび(oninput)と、欄を作り直したときに呼ぶ。
+ *
+ * @param {HTMLInputElement} el - 対象の入力欄。
+ */
+function refreshStepper(el) {
+  const wrap = el.parentElement;
+  if (!wrap || !wrap.classList.contains("stepper-wrap")) return;
+  wrap.classList.toggle("is-numeric", isPlainNumber(el.value));
+}
+
+/**
+ * 数値が入っている入力欄の値を1段階増減する(▲▼ボタン・↑↓キーから呼ばれる)。
+ *
+ * 増減幅は欄ごとに data-step で持たせる(倍率のように細かく動かしたい欄と、
+ * cap のように整数で足りる欄とで適した幅が違うため)。Shiftで10倍、Ctrl/⌘で1/10に
+ * 切り替えられる。増減後は data-step の桁数に丸める。0.1+0.2 の類の誤差が
+ * 積み上がって 1.0000000000000002 のような値が欄に残るのを防ぐため。
+ *
+ * 値が数式のときは何もしない(isPlainNumber()参照)。
+ *
+ * @param {HTMLInputElement} el - 対象の入力欄。
+ * @param {number} direction - +1 で増加、-1 で減少。
+ * @param {{shiftKey: boolean, ctrlKey: boolean, metaKey: boolean}} [event] - 修飾キーの判定に使う。
+ */
+function stepExprField(el, direction, event) {
+  if (!isPlainNumber(el.value)) return;
+
+  const baseStep = Number(el.dataset.step) || 1;
+  let step = baseStep;
+  if (event && event.shiftKey) step *= 10;
+  if (event && (event.ctrlKey || event.metaKey)) step /= 10;
+
+  const decimals = (String(baseStep).split(".")[1] || "").length + 1;
+  const next = Number(el.value) + step * direction;
+  el.value = String(Number(next.toFixed(decimals)));
+
+  refreshStepper(el);
+  // 欄ごとの確定処理(数式の検証・stateへの反映)は onchange 側にあるので、
+  // 増減でも同じ経路を通す。
+  el.dispatchEvent(new Event("change"));
+}
+
 /** パラメータ入力欄(a/b/cap)のplaceholderに出す数式の記入例。 */
 const PARAM_EXPR_PLACEHOLDER = "sqrt(2)*10/3+14";
 
@@ -109,23 +166,15 @@ const NODE_TYPES_UI = {
   linear: {
     label: "f(x)=xa+b",
     defaults: () => ({ a: 1, b: 0 }),
-    paramsUI: (node, targetArgs) => `
-      <label class="flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-gray-500">a:</span>
-        <input type="text" value="${paramFieldValue(node, "a", 1)}" placeholder="${PARAM_EXPR_PLACEHOLDER}" title="${PARAM_EXPR_HINT}" class="sheet-input w-24 text-left font-mono rounded" onchange="updateParam(this, ${targetArgs}, 'a')">
-      </label>
-      <label class="flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-gray-500">b:</span>
-        <input type="text" value="${paramFieldValue(node, "b", 0)}" placeholder="${PARAM_EXPR_PLACEHOLDER}" title="${PARAM_EXPR_HINT}" class="sheet-input w-24 text-left font-mono rounded" onchange="updateParam(this, ${targetArgs}, 'b')">
-      </label>
-    `,
+    paramsUI: (node, targetArgs) =>
+      paramFieldHtml(node, "a", 1, 0.0001, targetArgs) +
+      paramFieldHtml(node, "b", 0, 0.0001, targetArgs),
   },
   softcap: {
     label: "f(x)=softcap(x)",
     defaults: () => ({ cap: 220 }),
-    paramsUI: (node, targetArgs) => `
-      <label class="flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-gray-500">cap:</span>
-        <input type="text" value="${paramFieldValue(node, "cap", 220)}" placeholder="${PARAM_EXPR_PLACEHOLDER}" title="${PARAM_EXPR_HINT}" class="sheet-input w-24 text-left font-mono rounded" onchange="updateParam(this, ${targetArgs}, 'cap')">
-      </label>
-    `,
+    paramsUI: (node, targetArgs) =>
+      paramFieldHtml(node, "cap", 220, 1, targetArgs),
   },
   floor: {
     label: "f(x)=floor(x)",
@@ -135,19 +184,53 @@ const NODE_TYPES_UI = {
   sqrtlinear: {
     label: "f(x)=xa+b+c√x",
     defaults: () => ({ a: 0.3, b: 10, c: 1 }),
-    paramsUI: (node, targetArgs) => `
-      <label class="flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-gray-500">a:</span>
-        <input type="text" value="${paramFieldValue(node, "a", 0.3)}" placeholder="${PARAM_EXPR_PLACEHOLDER}" title="${PARAM_EXPR_HINT}" class="sheet-input w-24 text-left font-mono rounded" onchange="updateParam(this, ${targetArgs}, 'a')">
-      </label>
-      <label class="flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-gray-500">b:</span>
-        <input type="text" value="${paramFieldValue(node, "b", 10)}" placeholder="${PARAM_EXPR_PLACEHOLDER}" title="${PARAM_EXPR_HINT}" class="sheet-input w-24 text-left font-mono rounded" onchange="updateParam(this, ${targetArgs}, 'b')">
-      </label>
-      <label class="flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-gray-500">c:</span>
-        <input type="text" value="${paramFieldValue(node, "c", 1)}" placeholder="${PARAM_EXPR_PLACEHOLDER}" title="${PARAM_EXPR_HINT}" class="sheet-input w-24 text-left font-mono rounded" onchange="updateParam(this, ${targetArgs}, 'c')">
-      </label>
-    `,
+    paramsUI: (node, targetArgs) =>
+      paramFieldHtml(node, "a", 0.3, 0.0001, targetArgs) +
+      paramFieldHtml(node, "b", 10, 0.0001, targetArgs) +
+      paramFieldHtml(node, "c", 1, 0.0001, targetArgs),
   },
 };
+
+/**
+ * パラメータ入力欄(a/b/c/cap)1つ分のHTMLを返す。
+ *
+ * 数式を書ける欄なので type="text" とし、値が数値のときだけ現れる増減ボタンを
+ * 添える(stepExprField()参照)。ボタンは入力欄の中に重ねるため、位置決め用の
+ * 入れ物(.stepper-wrap)で包む。
+ *
+ * @param {object} node - 対象のノードまたは共通行候補。
+ * @param {'a'|'b'|'c'|'cap'} key - パラメータ名。
+ * @param {number} fallback - 未設定の場合に表示する既定値。
+ * @param {number} step - 増減ボタン・↑↓キーでの増減幅。
+ * @param {string} targetArgs - updateParam() に渡す対象の指定(getParamsUI()参照)。
+ * @returns {string} 入力欄のHTML。
+ */
+function paramFieldHtml(node, key, fallback, step, targetArgs) {
+  const value = paramFieldValue(node, key, fallback);
+  const numeric = isPlainNumber(String(value)) ? " is-numeric" : "";
+  return `
+      <label class="flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-gray-500">${key}:</span>
+        <span class="stepper-wrap w-24${numeric}">
+          <input type="text" value="${value}" data-step="${step}" placeholder="${PARAM_EXPR_PLACEHOLDER}" title="${PARAM_EXPR_HINT}" class="sheet-input stepper-input text-left font-mono rounded" oninput="refreshStepper(this)" onchange="updateParam(this, ${targetArgs}, '${key}')">
+          <span class="stepper-btns">
+            <button type="button" tabindex="-1" onclick="stepParamField(this, 1, event)">▲</button>
+            <button type="button" tabindex="-1" onclick="stepParamField(this, -1, event)">▼</button>
+          </span>
+        </span>
+      </label>`;
+}
+
+/**
+ * 増減ボタンから、同じ入れ物の中の入力欄を増減する。
+ *
+ * @param {HTMLElement} button - 押された▲▼ボタン。
+ * @param {number} direction - +1 で増加、-1 で減少。
+ * @param {MouseEvent} event - 修飾キーの判定に使う。
+ */
+function stepParamField(button, direction, event) {
+  const input = button.parentElement.parentElement.querySelector("input");
+  if (input) stepExprField(input, direction, event);
+}
 
 /**
  * NODE_TYPES_UI の全種別を <option> タグの並びとして返す。
@@ -300,6 +383,19 @@ function undo() {
 }
 
 document.addEventListener("keydown", (e) => {
+  // 数式欄の ↑↓ による増減。値が数値のときだけ効く(stepExprField()参照)。
+  const el = e.target;
+  if (
+    el &&
+    el.classList &&
+    el.classList.contains("stepper-input") &&
+    (e.key === "ArrowUp" || e.key === "ArrowDown")
+  ) {
+    e.preventDefault();
+    stepExprField(el, e.key === "ArrowUp" ? 1 : -1, e);
+    return;
+  }
+
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
     e.preventDefault();
     undo();

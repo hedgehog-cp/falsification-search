@@ -50,6 +50,48 @@ input.steppable[type="number"] {
   藤色(emp-1 #B4A7D6)を薄く敷くだけに留める。
   入力欄では .sheet-input:focus の背景色を上回る必要があるため、それより後に置く。
 */
+/*
+  数式を受け付ける入力欄(a/b/c/cap・改修効果)に付ける増減ボタン。
+  値が数式のときは増減できないため、数値のときだけ .is-numeric が付いて現れる
+  (falsification-search.js の refreshStepper())。
+*/
+.stepper-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.stepper-wrap > input {
+  width: 100%;
+  padding-right: 14px;
+}
+.stepper-btns {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  right: 1px;
+  display: none;
+  flex-direction: column;
+  justify-content: stretch;
+  width: 12px;
+}
+.stepper-wrap.is-numeric .stepper-btns {
+  display: flex;
+}
+.stepper-btns > button {
+  flex: 1;
+  line-height: 0.6;
+  font-size: 7px;
+  color: #4a5568;
+  background-color: #edf2f7;
+  border-left: 1px solid #cbd5e1;
+  cursor: pointer;
+}
+.stepper-btns > button:hover {
+  background-color: #cbd5e1;
+}
+.stepper-btns > button:first-child {
+  border-bottom: 1px solid #cbd5e1;
+}
+
 .flash-applied {
   /*
     補正ステップのカードは自前の背景色(bg-form-a / bg-form-b / bg-emp-4 などの
