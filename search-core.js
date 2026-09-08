@@ -191,9 +191,12 @@ function getStarCombinations(arr, k) {
  *   選択中の改修計算関数(STAR_FORMULASのサブセット)。
  * @param {{val:number, label:string}} [fixedStar] - 常に加算する改修効果と、その
  *   表示ラベル(入力された数式そのもの)。ラベルが空文字なら表示には足さない。
+ * @param {boolean} [slotAtMost] - true なら 0〜S枠の全ての枠数を列挙する。★の下限は1で
+ *   あり未改修の枠を★0として表せないため、改修されていない枠が混じる可能性は
+ *   「枠数を減らした組み合わせ」として列挙する。
  * @returns {Array<{val:number, label:string}>}
  */
-function buildStarBonuses(S, selectedFns, fixedStar) {
+function buildStarBonuses(S, selectedFns, fixedStar, slotAtMost) {
   const fixedVal = fixedStar ? fixedStar.val : 0;
   const fixedLabel = fixedStar ? fixedStar.label : "";
   const withFixed = (val, label) => ({
@@ -201,31 +204,32 @@ function buildStarBonuses(S, selectedFns, fixedStar) {
     label: fixedLabel ? (label ? `${fixedLabel}+${label}` : fixedLabel) : label,
   });
 
-  const starBonuses = [];
-  if (S === 0) {
-    // スロットが無い場合の組み合わせは1通り。固定の改修効果だけが乗る。
-    starBonuses.push(withFixed(0, fixedLabel ? "" : "0"));
-    return starBonuses;
-  }
-
   const slotChoices = [];
   for (const fnObj of selectedFns) {
     for (let s = 1; s <= 10; s++) {
       slotChoices.push({ fnObj, star: s });
     }
   }
-  const combos = getStarCombinations(slotChoices, S);
 
-  for (const combo of combos) {
-    const sum = combo.reduce(
-      (acc, choice) => acc + choice.fnObj.fn(choice.star),
-      0,
-    );
-    // 「1*sqrt(1)+0.2*3」のように、実際に★値を代入した計算式そのものを表示する。
-    const label = combo
-      .map((choice) => choice.fnObj.applied(choice.star))
-      .join("+");
-    starBonuses.push(withFixed(sum, label));
+  const starBonuses = [];
+  const from = slotAtMost ? 0 : S;
+  for (let k = from; k <= S; k++) {
+    if (k === 0) {
+      // スロットを使わない場合の組み合わせは1通り。固定の改修効果だけが乗る。
+      starBonuses.push(withFixed(0, fixedLabel ? "" : "0"));
+      continue;
+    }
+    for (const combo of getStarCombinations(slotChoices, k)) {
+      const sum = combo.reduce(
+        (acc, choice) => acc + choice.fnObj.fn(choice.star),
+        0,
+      );
+      // 「1*sqrt(1)+0.2*3」のように、実際に★値を代入した計算式そのものを表示する。
+      const label = combo
+        .map((choice) => choice.fnObj.applied(choice.star))
+        .join("+");
+      starBonuses.push(withFixed(sum, label));
+    }
   }
   return starBonuses;
 }

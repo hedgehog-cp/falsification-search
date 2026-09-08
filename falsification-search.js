@@ -1184,16 +1184,35 @@ function validateExprField(el) {
  * 同じ5つの getElementById(...).value 読み取りを必要とするため共通化してある
  * (updateEstimatesはN・Sしか使わないが、呼び出し側で必要な分だけ分割代入すればよい)。
  *
- * @returns {{ N: number, S: number, base: number, fp: number, tp: number }}
+ * @returns {{ N: number, S: number, slotAtMost: boolean, base: number, fp: number,
+ *   tp: number, fixedStar: {val: number, label: string} }}
  */
 function readBaseInputs() {
   return {
     N: parseInt(document.getElementById("rangeN").value) || 0,
-    S: parseInt(document.getElementById("slotS").value) || 0,
+    ...readSlotSelection(),
     base: parseInt(document.getElementById("baseVal").value) || 0,
     fp: parseInt(document.getElementById("fpVal").value) || 0,
     tp: parseInt(document.getElementById("tpVal").value) || 0,
     fixedStar: readFixedStar(),
+  };
+}
+
+/**
+ * 改修スロット数の選択(#slotS)を読み取る。
+ *
+ * 選択肢には「ちょうどS枠」(値 "2" など)と「0〜S枠」(値 "0-2" など)がある。
+ * 後者は、改修されていない枠が混じる可能性を含めて探索したい場合に使う
+ * (★の下限が1のため、未改修の枠は「枠数を減らす」ことでしか表せない)。
+ *
+ * @returns {{ S: number, slotAtMost: boolean }} 枠数の上限と、それ以下も含めるか。
+ */
+function readSlotSelection() {
+  const raw = document.getElementById("slotS").value;
+  const atMost = String(raw).startsWith("0-");
+  return {
+    S: parseInt(atMost ? String(raw).slice(2) : raw) || 0,
+    slotAtMost: atMost,
   };
 }
 
@@ -1234,20 +1253,26 @@ function readFixedStar() {
  * である。改修関数パターン数は、各スロットが独立に「改修計算関数×★値」を選べる
  * (search-core.js の buildStarBonuses()参照)ことを踏まえ、選択中の関数数をF、
  * スロット数をSとして重複組み合わせ H(10F, S) で計算する(「1個の選択肢」が
- * 10通りの★値ではなく「関数×★値」の10F通りになるため)。
+ * 10通りの★値ではなく「関数×★値」の10F通りになるため)。「0〜S枠」を選んで
+ * いる場合は k=0..S の総和になる。
  * この式は buildStarBonuses() が実際に列挙するパターン数と一致させること。
  */
 function updateEstimates() {
-  const { N, S } = readBaseInputs();
+  const { N, S, slotAtMost } = readBaseInputs();
   const fCheckedCount = document.querySelectorAll(".formula-cb:checked").length;
 
   let starPatterns = 1;
   if (S > 0 && fCheckedCount > 0) {
-    // H(10F, S) = C(10F+S-1, S) を漸化式 h *= (10F+i-1)/i (i=1..S) で計算する。
+    // H(10F, k) = C(10F+k-1, k) を漸化式 h *= (10F+i-1)/i (i=1..k) で計算する。
+    // 「0〜S枠」を選んでいる場合は k=0..S の総和(k=0 は改修なしの1通り)。
     const n = 10 * fCheckedCount;
     let h = 1;
-    for (let i = 1; i <= S; i++) h = (h * (n + i - 1)) / i;
-    starPatterns = h;
+    let sum = 1;
+    for (let k = 1; k <= S; k++) {
+      h = (h * (n + k - 1)) / k;
+      sum += h;
+    }
+    starPatterns = slotAtMost ? sum : h;
   } else if (S > 0 && fCheckedCount === 0) {
     starPatterns = 0;
   }
@@ -1339,7 +1364,7 @@ function executeSearch() {
     );
   }
 
-  const { N, S, base, fp, tp, fixedStar } = readBaseInputs();
+  const { N, S, slotAtMost, base, fp, tp, fixedStar } = readBaseInputs();
 
   const estStr = document
     .getElementById("estimateDisplay")
@@ -1368,7 +1393,7 @@ function executeSearch() {
   setPipelineEditingLocked(true);
 
   setTimeout(() => {
-    runSearchParallel(N, S, base, fp, tp, fixedStar)
+    runSearchParallel(N, S, slotAtMost, base, fp, tp, fixedStar)
       .catch((err) => {
         console.error(err);
         alert(
@@ -1554,18 +1579,19 @@ function mergeResultsAndRender(resultsPerChunk) {
  *
  * @param {number} N - 探索範囲(反復変数iの上限)。
  * @param {number} S - 改修スロット数。
+ * @param {boolean} slotAtMost - S枠以下(0〜S枠)も探索対象に含めるか。
  * @param {number} base - 最低保証火力|夜偵。
  * @param {number} fp - 表示火力。
  * @param {number} tp - 表示雷装。
  * @param {{val:number, label:string}} fixedStar - 常に加算する改修効果(readFixedStar()の結果)。
  * @returns {Promise<void>} 計算・結果統合・描画が完了したら解決する。
  */
-function runSearchParallel(N, S, base, fp, tp, fixedStar) {
+function runSearchParallel(N, S, slotAtMost, base, fp, tp, fixedStar) {
   const formulaIds = Array.from(
     document.querySelectorAll(".formula-cb:checked"),
   ).map((cb) => cb.value);
   const selectedFns = resolveFormulas(formulaIds);
-  const starBonuses = buildStarBonuses(S, selectedFns, fixedStar);
+  const starBonuses = buildStarBonuses(S, selectedFns, fixedStar, slotAtMost);
   const paths = generateExecutionPaths(AppState.items);
 
   const total = N + 1;
