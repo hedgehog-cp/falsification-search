@@ -9,6 +9,9 @@
  *   kind:'common' 共通行。candidates のいずれかがA列・B列の同じ位置に適用される。
  * type は js/search-core.js の NODE_TYPES のキー。
  *
+ * displayDecimals は探索を実行した時点の表示桁数。入力欄をその都度読まないのは、
+ * 桁数を変えるたびに全件のテーブルHTMLを作り直すことになるため。
+ *
  * selectedRows は結果行を添字ではなくオブジェクトの参照で持つ。
  * ソートは同じオブジェクトを並べ替えるだけなので、参照なら並べ替えやページ移動を
  * またいでも対象が変わらない。
@@ -18,6 +21,7 @@
  *   draggedId: string|null,
  *   results: Array<object>,
  *   totalFound: number,
+ *   displayDecimals: number,
  *   sort: Array<{ col: string, asc: boolean }>,
  *   page: number,
  *   selectedRows: Set<object>,
@@ -77,6 +81,7 @@ let AppState = {
   draggedId: null,
   results: [],
   totalFound: 0,
+  displayDecimals: 5,
   sort: [{ col: "dispX", asc: true }],
   page: 0,
   selectedRows: new Set(),

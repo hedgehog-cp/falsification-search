@@ -16,7 +16,7 @@ function executeSearch() {
   if (!warnBeforeSearch()) return;
 
   const inputs = readBaseInputs();
-  displayDecimals = readDisplayDecimals();
+  AppState.displayDecimals = readDisplayDecimals();
 
   const btn = document.getElementById("executeBtn");
   const originalLabel = btn.textContent;

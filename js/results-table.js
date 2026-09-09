@@ -3,14 +3,6 @@
  */
 
 /**
- * 入力欄の値は探索実行時にだけ読み取る(executeSearch()参照)。onchangeで反映すると
- * 桁数を変えるたびに全件のテーブルHTMLを作り直すことになるため。
- *
- * @type {number}
- */
-let displayDecimals = 5;
-
-/**
  * 全件を一度に描画すると、リサイズのたびのレイアウト再計算が表示行数に比例して重く
  * なる(1000行→約65ms, 200行→約8ms。60fpsの目安は16ms)。数万件では文字列が
  * JSエンジンの上限を超えて RangeError になることもある。
@@ -20,30 +12,101 @@ let displayDecimals = 5;
  */
 const PAGE_SIZE = 200;
 
-/**
- * 画面描画とTSV出力の双方が参照する唯一の列定義。
- *
- * @type {Array<{ k: string, l: string }>}
- */
-const RESULT_COLUMNS = [
-  { k: "dispX", l: "表示火力+表示雷装+探索変数" },
-  { k: "starLabel", l: "改修効果式" },
-  { k: "starSum", l: "改修効果値" },
-  { k: "x", l: "x" },
-  { k: "pathName", l: "共通分岐" },
-  { k: "resA", l: "A(x)" },
-  { k: "resB", l: "B(x)" },
-  { k: "diff", l: "A(x)-B(x)" },
-  { k: "floorFracA", l: "Aの切り捨て量" },
-  { k: "floorFracB", l: "Bの切り捨て量" },
-];
-
 /** 値が無いこと(null)と、切り捨て量がちょうど0であることを読み分けられるようにする。 */
 function formatFloorFrac(frac) {
   return frac === null || frac === undefined
     ? "-"
-    : frac.toFixed(displayDecimals);
+    : frac.toFixed(AppState.displayDecimals);
 }
+
+const decimals = (value) => value.toFixed(AppState.displayDecimals);
+
+/**
+ * 見出し・列幅・セルの体裁・値の書式・TSV出力の全てがここから導かれる。列を足すとき
+ * にも触るのはこの配列だけで、描画とTSVが食い違う余地を残さない。
+ *
+ * text: 表計算に貼ったとき数式と解釈されうる文字列の列(TSV出力で無害化する)。
+ * 数値列は負値を数値のまま残さなければならないので、対象から外している。
+ *
+ * @type {Array<{ k: string, l: string, width: string, cls: string,
+ *   text?: boolean, tone?: (row: object) => string, value: (row: object) => string }>}
+ */
+const RESULT_COLUMNS = [
+  {
+    k: "dispX",
+    l: "表示火力+表示雷装+探索変数",
+    width: "7%",
+    cls: "font-mono whitespace-nowrap",
+    value: (r) => String(r.dispX),
+  },
+  {
+    k: "starLabel",
+    l: "改修効果式",
+    width: "14%",
+    cls: "text-gray-600 break-words",
+    text: true,
+    value: (r) => r.starLabel,
+  },
+  {
+    k: "starSum",
+    l: "改修効果値",
+    width: "10%",
+    cls: "font-mono whitespace-nowrap",
+    value: (r) => decimals(r.starSum),
+  },
+  {
+    k: "x",
+    l: "x",
+    width: "7%",
+    cls: "font-mono whitespace-nowrap",
+    value: (r) => decimals(r.x),
+  },
+  {
+    k: "pathName",
+    l: "共通分岐",
+    width: "11%",
+    cls: "break-words",
+    text: true,
+    value: (r) => r.pathName,
+  },
+  {
+    k: "resA",
+    l: "A(x)",
+    width: "12%",
+    cls: "font-mono font-bold text-blue-900 bg-blue-50/50 whitespace-nowrap",
+    value: (r) => decimals(r.resA),
+  },
+  {
+    k: "resB",
+    l: "B(x)",
+    width: "12%",
+    cls: "font-mono font-bold text-red-900 bg-red-50/50 whitespace-nowrap",
+    value: (r) => decimals(r.resB),
+  },
+  {
+    k: "diff",
+    l: "A(x)-B(x)",
+    width: "13%",
+    cls: "font-mono font-bold whitespace-nowrap",
+    tone: (r) =>
+      r.diff > 0 ? "text-red-700 bg-red-50" : "text-blue-700 bg-blue-50",
+    value: (r) => (r.diff > 0 ? "+" : "") + decimals(r.diff),
+  },
+  {
+    k: "floorFracA",
+    l: "Aの切り捨て量",
+    width: "7%",
+    cls: "font-mono text-gray-600 whitespace-nowrap",
+    value: (r) => formatFloorFrac(r.floorFracA),
+  },
+  {
+    k: "floorFracB",
+    l: "Bの切り捨て量",
+    width: "7%",
+    cls: "font-mono text-gray-600 whitespace-nowrap",
+    value: (r) => formatFloorFrac(r.floorFracB),
+  },
+];
 
 /**
  * 呼ぶのは結果が確定した時とソート条件が変わった時だけ。renderTable() から呼ぶと
@@ -100,8 +163,19 @@ function changePage(delta) {
   renderTable();
 }
 
+/**
+ * 列幅を明示するのは table-layout:fixed のため(index.html参照)。列定義から
+ * 引くので、列を足しても幅の指定を別途直す必要がない。
+ */
+function renderColgroup() {
+  document.getElementById("resultColgroup").innerHTML = RESULT_COLUMNS.map(
+    (c) => `<col style="width: ${c.width}">`,
+  ).join("");
+}
+
 /** 並べ替え済みの AppState.results から現在のページ分を切り出して描画する。 */
 function renderTable() {
+  renderColgroup();
   document.getElementById("resultHeader").innerHTML = RESULT_COLUMNS.map(
     (c) => {
       const sortIdx = AppState.sort.findIndex((s) => s.col === c.k);
@@ -144,33 +218,21 @@ function renderTable() {
   // 巨大なテンプレートリテラルの += を毎回行うと中間文字列の再生成コストが
   // 積み重なるため、行ごとの文字列は配列に貯めて最後に1回だけ join する。
   //
-  // r.pathName は共通行候補の名称(cand.name、ユーザーが自由入力できる文字列)を
-  // 連結したものであり、他のフィールド(数値、または STAR_FORMULAS 由来の
-  // 固定書式の starLabel)と異なりユーザー入力をそのまま含みうる。escapeHtml()
-  // を通さず innerHTML に埋め込むとXSSになるため、ここで必ずエスケープする。
+  // セルの値は列定義の value() を通したうえで、例外なく escapeHtml() に掛ける。
+  // 共通分岐は候補名(利用者の自由入力)を、改修効果式は改修効果欄に書かれた文字列を
+  // そのまま含むため、「この列は安全か」を列ごとに判断しない。
   const rowsHtml = rowsToRender.map((r, offset) => {
-    const diffClass =
-      r.diff > 0 ? "text-red-700 bg-red-50" : "text-blue-700 bg-blue-50";
     // 選択行の背景は、行全体(tr)ではなく各セル(td)より弱い指定になると
     // A(x)/B(x)列や差分列の列色に負けて見えなくなるため、行にクラスを付けたうえで
     // CSS側(.result-row-selected > td)でセル背景を上書きする。
     const selectedClass = AppState.selectedRows.has(r)
       ? " result-row-selected"
       : "";
-    return `
-      <tr class="border-b border-gray-300 hover:bg-gray-50 cursor-default${selectedClass}" onclick="onResultRowClick(${startIdx + offset}, event)">
-        <td class="p-2 border-r border-gray-300 font-mono whitespace-nowrap">${r.dispX}</td>
-        <td class="p-2 border-r border-gray-300 text-gray-600 break-words">${r.starLabel}</td>
-        <td class="p-2 border-r border-gray-300 font-mono whitespace-nowrap">${r.starSum.toFixed(displayDecimals)}</td>
-        <td class="p-2 border-r border-gray-300 font-mono whitespace-nowrap">${r.x.toFixed(displayDecimals)}</td>
-        <td class="p-2 border-r border-gray-300 break-words">${escapeHtml(r.pathName)}</td>
-        <td class="p-2 border-r border-gray-300 font-mono font-bold text-blue-900 bg-blue-50/50 whitespace-nowrap">${r.resA.toFixed(displayDecimals)}</td>
-        <td class="p-2 border-r border-gray-300 font-mono font-bold text-red-900 bg-red-50/50 whitespace-nowrap">${r.resB.toFixed(displayDecimals)}</td>
-        <td class="p-2 border-r border-gray-300 font-mono font-bold ${diffClass} whitespace-nowrap">${r.diff > 0 ? "+" : ""}${r.diff.toFixed(displayDecimals)}</td>
-        <td class="p-2 border-r border-gray-300 font-mono text-gray-600 whitespace-nowrap">${formatFloorFrac(r.floorFracA)}</td>
-        <td class="p-2 border-r border-gray-300 font-mono text-gray-600 whitespace-nowrap">${formatFloorFrac(r.floorFracB)}</td>
-      </tr>
-    `;
+    const cells = RESULT_COLUMNS.map((c) => {
+      const cls = c.cls + (c.tone ? " " + c.tone(r) : "");
+      return `<td class="p-2 border-r border-gray-300 ${cls}">${escapeHtml(c.value(r))}</td>`;
+    }).join("");
+    return `<tr class="border-b border-gray-300 hover:bg-gray-50 cursor-default${selectedClass}" onclick="onResultRowClick(${startIdx + offset}, event)">${cells}</tr>`;
   });
 
   tbody.innerHTML = rowsHtml.join("");
@@ -229,31 +291,27 @@ function renderSelectionStatus() {
       : `${count.toLocaleString()} 件選択中 (Ctrl+Cでコピー)`;
 }
 
-/** 表計算ソフトの貼り付けが解釈する囲み規則(囲みは "、内部の " は2つ重ね)。 */
-function escapeTsvField(value) {
-  const str = String(value);
+/**
+ * 表計算ソフトの貼り付けが解釈する囲み規則(囲みは "、内部の " は2つ重ね)。
+ *
+ * guardFormula は = + - @ で始まる値をアポストロフィで文字列に固定する。表計算は
+ * これらを数式として解釈し、共通分岐の候補名や負の改修効果式が貼り付け先で計算されて
+ * しまうため。数値列には掛けない(負値を数値のまま残す必要がある)。
+ */
+function escapeTsvField(value, guardFormula) {
+  let str = String(value);
+  if (guardFormula && /^[=+\-@]/.test(str)) str = "'" + str;
   if (/["\t\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
 }
 
-/** 全件コピーと選択行コピーが共有する唯一の変換元。列の並びは RESULT_COLUMNS と揃える。 */
+/** 全件コピーと選択行コピーが共有する唯一の変換元。 */
 function resultRowToTsv(r) {
-  return [
-    r.dispX,
-    r.starLabel,
-    r.starSum.toFixed(displayDecimals),
-    r.x.toFixed(displayDecimals),
-    r.pathName,
-    r.resA.toFixed(displayDecimals),
-    r.resB.toFixed(displayDecimals),
-    r.diff.toFixed(displayDecimals),
-    formatFloorFrac(r.floorFracA),
-    formatFloorFrac(r.floorFracB),
-  ]
-    .map(escapeTsvField)
-    .join("\t");
+  return RESULT_COLUMNS.map((c) => escapeTsvField(c.value(r), c.text)).join(
+    "\t",
+  );
 }
 
 /**

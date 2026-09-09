@@ -6,8 +6,13 @@
     <title>反証可能火力探索</title>
     <link rel="icon" href="favicon.png" />
 
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <!--
+      Tailwind CSS (Play CDN v3.4.17, MIT)。CDNから直に読まずリポジトリに置くのは、
+      cdn.tailwindcss.com が CORS ヘッダを返さず integrity を付けられないことと、
+      file:// で開いた場合にネットワーク無しでも表示できるようにするため。
+      差し替えるときは https://cdn.tailwindcss.com/<version> をそのまま保存する。
+    -->
+    <script src="vendor/tailwindcss-3.4.17.js"></script>
     <script>
       tailwind.config = {
         theme: {
@@ -343,31 +348,12 @@
               見る必要があり、結果件数が多い(数千〜数万行)とウィンドウのリサイズ
               (=利用可能な幅の変化)のたびに全行を再計算してしまい、非常に重くなる。
               table-fixedなら列幅は見出し行(colgroup)だけで決まり、
-              行数に依存しなくなる。そのぶん各列の幅を明示する必要があるため、
-              下のcolgroupで指定している(RESULT_COLUMNS の並び順と対応させること)。
+              行数に依存しなくなる。そのぶん必要になる列幅の指定は、列定義から
+              renderColgroup() が書き出す。
             -->
             <table class="w-full text-left border-collapse text-xs table-fixed">
-              <colgroup>
-                <col style="width: 7%" />
-                <!-- 表示火力+表示雷装+探索変数 -->
-                <col style="width: 14%" />
-                <!-- 改修効果式 -->
-                <col style="width: 10%" />
-                <!-- 改修効果値 -->
-                <col style="width: 7%" />
-                <!-- x -->
-                <col style="width: 11%" />
-                <!-- 共通分岐 -->
-                <col style="width: 12%" />
-                <!-- A(x) -->
-                <col style="width: 12%" />
-                <!-- B(x) -->
-                <col style="width: 13%" />
-                <!-- A(x)-B(x) -->
-                <col style="width: 7%" />
-                <!-- Aの切り捨て量 -->
-                <col style="width: 7%" />
-                <!-- Bの切り捨て量 -->
+              <colgroup id="resultColgroup">
+                <!-- JS Rendered -->
               </colgroup>
               <thead
                 class="bg-gray-200 sticky top-0 z-10 shadow-sm border-b border-gray-400"
