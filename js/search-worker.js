@@ -3,14 +3,16 @@
  *
  * 計算ループ本体は、Workerが使えない環境(file://で直接開いた場合など)の
  * フォールバック経路とも共有するため js/search-core.js にある。
- * 区間に依存しない starBonuses/paths はメインスレッドで組み立てたものを受け取る。
+ * 区間に依存しない paths はメインスレッドで組み立てたものを受け取る。
+ * 改修効果は数千万件になりうるので、展開済みの配列ではなく仕様を受け取って
+ * ここで組み立てる。
  */
 importScripts("search-core.js");
 
 self.onmessage = (e) => {
-  const { starBonuses, paths, iStart, iEnd, base, fp, tp } = e.data;
+  const { starSpec, paths, iStart, iEnd, base, fp, tp } = e.data;
   const results = computeSearchResults({
-    starBonuses,
+    starBonuses: starBonusesFromSpec(starSpec),
     paths,
     iStart,
     iEnd,

@@ -80,38 +80,25 @@ const NODE_TYPES = {
 };
 
 /**
- * 重複組み合わせ(順序なし・重複あり)の列挙。改修スロットは互いに区別されず、
- * 同じ選択肢を複数のスロットに選べるため、通常の組み合わせではこれになる。
+ * 改修効果の全組み合わせを1件ずつ返す。配列に展開しないのは、改修計算関数を5つ
+ * 選んで6枠を指定すると 2900万通りになり、組み立てただけでメモリが尽きるため。
  *
- * @template T
- * @param {T[]} arr - 選択候補。
- * @param {number} k - 選ぶ個数。
- * @returns {T[][]} 要素数は H(n,k) = C(arr.length+k-1, k)。
- */
-function getStarCombinations(arr, k) {
-  if (k === 0) return [[]];
-  if (arr.length === 0) return [];
-  const [first, ...rest] = arr;
-  const withFirstAgain = getStarCombinations(arr, k - 1).map((c) => [
-    first,
-    ...c,
-  ]);
-  const withoutFirst = getStarCombinations(rest, k);
-  return [...withFirstAgain, ...withoutFirst];
-}
-
-/**
  * 列挙する1個の選択肢は★値ではなく「改修計算関数と★値の組」。スロットごとに
  * 別の関数を使うパターン(1.0√1 + 0.2*3 など)も探索対象に含めるため。
- * ★は1〜10で、未改修の枠は★0ではなく「枠数を減らした組み合わせ」で表す。
+ * スロットは互いに区別されず同じ選択肢を複数回選べるので、組み合わせは重複組み合わせ
+ * H(10F, k) になる。★は1〜10で、未改修の枠は★0ではなく「枠数を減らした組み合わせ」。
+ *
+ * 合計値とラベルは組み合わせを配列に組んでから求めるのではなく、再帰の途中で
+ * 積み上げる。丸めを一切行わない設計のため、加算の結合順そのものが結果の一部であり、
+ * ここで積む順序は必ずラベルの並び順と一致していなければならない。
  *
  * @param {number} S - 改修スロット数。
  * @param {Array<{id:string,label:string,fn:Function,applied:Function}>} selectedFns
  * @param {{val:number, label:string}} [fixedStar] - 全ての組み合わせに常に加算される分。
  * @param {boolean} [slotAtMost] - true なら 0〜S枠を列挙する。
- * @returns {Array<{val:number, label:string}>} label は "1*sqrt(1)+0.2*3" の形。
+ * @returns {Generator<{val:number, label:string}>} label は "1*sqrt(1)+0.2*3" の形。
  */
-function buildStarBonuses(S, selectedFns, fixedStar, slotAtMost) {
+function* starBonusSequence(S, selectedFns, fixedStar, slotAtMost) {
   const fixedVal = fixedStar ? fixedStar.val : 0;
   const fixedLabel = fixedStar ? fixedStar.label : "";
   const withFixed = (val, label) => ({
@@ -126,26 +113,48 @@ function buildStarBonuses(S, selectedFns, fixedStar, slotAtMost) {
     }
   }
 
-  const starBonuses = [];
+  function* combinations(k, start, sum, label) {
+    if (k === 0) {
+      yield withFixed(sum, label);
+      return;
+    }
+    for (let i = start; i < slotChoices.length; i++) {
+      const { fnObj, star } = slotChoices[i];
+      const applied = fnObj.applied(star);
+      yield* combinations(
+        k - 1,
+        i,
+        sum + fnObj.fn(star),
+        label ? label + "+" + applied : applied,
+      );
+    }
+  }
+
   const from = slotAtMost ? 0 : S;
   for (let k = from; k <= S; k++) {
     if (k === 0) {
       // スロットを使わない場合の組み合わせは1通り。固定の改修効果だけが乗る。
-      starBonuses.push(withFixed(0, fixedLabel ? "" : "0"));
+      yield withFixed(0, fixedLabel ? "" : "0");
       continue;
     }
-    for (const combo of getStarCombinations(slotChoices, k)) {
-      const sum = combo.reduce(
-        (acc, choice) => acc + choice.fnObj.fn(choice.star),
-        0,
-      );
-      const label = combo
-        .map((choice) => choice.fnObj.applied(choice.star))
-        .join("+");
-      starBonuses.push(withFixed(sum, label));
-    }
+    yield* combinations(k, 0, 0, "");
   }
-  return starBonuses;
+}
+
+/**
+ * Workerへは関数を渡せないため、改修効果の列挙は「どう列挙するか」を表す値だけを
+ * 渡し、受け取った側で組み立てる。
+ *
+ * @param {{S: number, formulaIds: string[], fixedStar: {val:number,label:string},
+ *   slotAtMost: boolean}} spec
+ */
+function starBonusesFromSpec(spec) {
+  return starBonusSequence(
+    spec.S,
+    resolveFormulas(spec.formulaIds),
+    spec.fixedStar,
+    spec.slotAtMost,
+  );
 }
 
 /** 未知の種別・null は恒等として扱う。 */
@@ -205,8 +214,13 @@ function generateExecutionPaths(items, idx = 0) {
  * i∈[iStart,iEnd] の範囲で A(x)≠B(x) となる反例を計算する。
  * Worker経路とフォールバック経路が同じ実体を呼ぶことで、結果が食い違わない。
  *
+ * 改修効果は反復変数iより外側で回す。列挙を配列に持たないため、iごとに列挙を
+ * やり直すと同じ組み合わせを何度も生成し直すことになる。この順序では結果がdispX昇順
+ * では出てこないので、呼び出し側で並べ替えること(mergeResultsAndRender()参照)。
+ *
  * @param {object} params
- * @param {Array<{val:number, label:string}>} params.starBonuses - buildStarBonuses()の結果。
+ * @param {Iterable<{val:number, label:string}>} params.starBonuses - 改修効果の列挙。
+ *   配列でも starBonusSequence() のジェネレータでもよい。
  * @param {Array<{pathA:object[], pathB:object[], names:string[]}>} params.paths - generateExecutionPaths()の結果。
  * @param {number} params.iStart - 反復変数iの開始値(この値を含む)。
  * @param {number} params.iEnd - 反復変数iの終了値(この値を含む)。
@@ -246,13 +260,12 @@ function computeSearchResults({
   });
 
   const results = [];
-  for (let i = iStart; i <= iEnd; i++) {
-    // dispX: 表示火力 + 表示雷装 + 反復変数i の合計。ゲーム画面上で確認できる値
-    // (改修効果も最低保証火力|夜偵も含まない部分)であり、結果テーブルの
-    // 最左列に表示する。
-    const dispX = fp + tp + i;
-
-    for (const sb of starBonuses) {
+  for (const sb of starBonuses) {
+    for (let i = iStart; i <= iEnd; i++) {
+      // dispX: 表示火力 + 表示雷装 + 反復変数i の合計。ゲーム画面上で確認できる値
+      // (改修効果も最低保証火力|夜偵も含まない部分)であり、結果テーブルの
+      // 最左列に表示する。
+      const dispX = fp + tp + i;
       // x: dispX に最低保証火力|夜偵と改修効果値(sb.val)を加えた値。これが実際に
       // A(x)/B(x) の引数として適用される「探索対象火力」そのもの。
       const x = base + dispX + sb.val;

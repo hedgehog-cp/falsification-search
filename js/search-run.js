@@ -128,9 +128,9 @@ function runWorkerChunk(chunk, payload) {
   });
 }
 
-function runSearchSequential(starBonuses, paths, N, base, fp, tp) {
+function runSearchSequential(starSpec, paths, N, base, fp, tp) {
   return computeSearchResults({
-    starBonuses,
+    starBonuses: starBonusesFromSpec(starSpec),
     paths,
     iStart: 0,
     iEnd: N,
@@ -159,11 +159,11 @@ function runSearchParallel({ N, S, slotAtMost, base, fp, tp, fixedStar }) {
   const formulaIds = Array.from(
     document.querySelectorAll(".formula-cb:checked"),
   ).map((cb) => cb.value);
-  const selectedFns = resolveFormulas(formulaIds);
 
-  // 関数は postMessage で複製できないため、Workerへは評価済みのプレーンデータだけを渡す。
-  // 区間に依存しないので、ここで1回だけ組み立てる。
-  const starBonuses = buildStarBonuses(S, selectedFns, fixedStar, slotAtMost);
+  // 改修効果は展開すると数千万件になりうるので、列挙の仕様だけを渡して各Workerに
+  // 組み立てさせる。展開した配列を渡すと、メインスレッドでの組み立てとWorker数ぶんの
+  // 構造化複製の両方でメモリが尽きる。
+  const starSpec = { S, formulaIds, fixedStar, slotAtMost };
   const paths = generateExecutionPaths(AppState.items);
 
   const total = N + 1;
@@ -172,7 +172,7 @@ function runSearchParallel({ N, S, slotAtMost, base, fp, tp, fixedStar }) {
     Math.min(navigator.hardwareConcurrency || 4, total),
   );
   const chunks = splitIntoChunks(total, workerCount);
-  const payload = { starBonuses, paths, base, fp, tp };
+  const payload = { starSpec, paths, base, fp, tp };
 
   const tasks = chunks.map((chunk) => runWorkerChunk(chunk, payload));
 
@@ -182,21 +182,21 @@ function runSearchParallel({ N, S, slotAtMost, base, fp, tp, fixedStar }) {
         "Web Workerでの並列探索に失敗したため、単一スレッドでの逐次計算にフォールバックします。",
         err,
       );
-      return [runSearchSequential(starBonuses, paths, N, base, fp, tp)];
+      return [runSearchSequential(starSpec, paths, N, base, fp, tp)];
     })
     .then(mergeResultsAndRender);
 }
 
 /**
- * 区間はiStart昇順で、各区間の中身もi昇順に積まれる。つまり flat() した時点で
- * 全体が dispX 昇順であり、既定のソートキーと一致するため sortResults() は要らない。
- * 既定キーを x ではなく dispX にしているのはこの不変条件を保つためで、x は同じ i の
- * 中でも改修値の組み合わせ順に前後する。
+ * 各区間の中身は改修効果の列挙順に積まれるため、dispX 昇順にはなっていない
+ * (computeSearchResults()参照)。既定キーで並べ替えてから描画する。
  *
  * @param {object[][]} resultsPerChunk - 区間ごとの結果配列。
  */
 function mergeResultsAndRender(resultsPerChunk) {
   AppState.results = resultsPerChunk.flat();
+  AppState.sort = [{ col: "dispX", asc: true }];
+  sortResults();
 
   if (document.getElementById("resultsBody").classList.contains("hidden")) {
     toggleSection("resultsBody");
@@ -204,7 +204,6 @@ function mergeResultsAndRender(resultsPerChunk) {
   document.getElementById("resultCount").textContent =
     `${AppState.results.length.toLocaleString()} 件`;
 
-  AppState.sort = [{ col: "dispX", asc: true }];
   AppState.page = 0;
   AppState.selectedRows.clear();
   AppState.selectionAnchor = null;
