@@ -83,14 +83,25 @@ let AppState = {
   selectionAnchor: null,
 };
 
-/** @type {string[]} AppState.items のJSONスナップショット。 */
+/** @type {Array<{items: string, restoreExtras: ?function(): void}>} */
 let undoStack = [];
 
 const UNDO_LIMIT = 50;
 
-/** AppState.items を書き換える関数は、書き換える前に必ずこれを呼ぶこと。 */
-function pushHistory() {
-  undoStack.push(JSON.stringify(AppState.items));
+/**
+ * AppState.items を書き換える関数は、書き換える前に必ずこれを呼ぶこと。
+ *
+ * items 以外も同時に書き換える操作(構成の読み込み)は、それを元に戻す手続きを
+ * 渡す。入力欄を無条件に巻き戻さないのは、入力欄の編集自体は履歴に積まれず、
+ * 一律に戻すと直前に手で変えた値まで巻き戻ってしまうため。
+ *
+ * @param {?function(): void} [restoreExtras]
+ */
+function pushHistory(restoreExtras) {
+  undoStack.push({
+    items: JSON.stringify(AppState.items),
+    restoreExtras: restoreExtras || null,
+  });
   if (undoStack.length > UNDO_LIMIT) undoStack.shift();
 }
 
@@ -102,7 +113,9 @@ function pushHistory() {
 function undo() {
   if (document.getElementById("executeBtn").disabled || undoStack.length === 0)
     return;
-  AppState.items = JSON.parse(undoStack.pop());
+  const entry = undoStack.pop();
+  AppState.items = JSON.parse(entry.items);
+  if (entry.restoreExtras) entry.restoreExtras();
   renderPipeline();
   updateEstimates();
 }

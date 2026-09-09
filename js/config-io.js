@@ -4,24 +4,46 @@
 
 const CONFIG_VERSION = 1;
 
+/** 構成に含める入力欄。キーは構成JSON上の名前、値は要素id。 */
+const CONFIG_INPUT_IDS = {
+  base: "baseVal",
+  fp: "fpVal",
+  tp: "tpVal",
+  fixedStar: "fixedStar",
+  rangeN: "rangeN",
+  slotS: "slotS",
+  displayDecimals: "displayDecimals",
+};
+
+function checkedFormulaIds() {
+  return Array.from(document.querySelectorAll(".formula-cb:checked")).map(
+    (cb) => cb.value,
+  );
+}
+
 /** 入力欄は評価後の数値ではなく入力された文字列のまま持つ(数式を潰さないため)。 */
 function buildConfig() {
-  const value = (id) => document.getElementById(id).value;
-  return {
-    version: CONFIG_VERSION,
-    inputs: {
-      base: value("baseVal"),
-      fp: value("fpVal"),
-      tp: value("tpVal"),
-      fixedStar: value("fixedStar"),
-      rangeN: value("rangeN"),
-      slotS: value("slotS"),
-      displayDecimals: value("displayDecimals"),
-      formulaIds: Array.from(
-        document.querySelectorAll(".formula-cb:checked"),
-      ).map((cb) => cb.value),
-    },
-    items: AppState.items,
+  const inputs = {};
+  for (const [key, id] of Object.entries(CONFIG_INPUT_IDS)) {
+    inputs[key] = document.getElementById(id).value;
+  }
+  inputs.formulaIds = checkedFormulaIds();
+  return { version: CONFIG_VERSION, inputs: inputs, items: AppState.items };
+}
+
+/** 読み込み前の入力欄を、そのまま書き戻せる形で捕まえる(Ctrl+Zで使う)。 */
+function captureInputRestore() {
+  const values = Object.values(CONFIG_INPUT_IDS).map((id) => [
+    id,
+    document.getElementById(id).value,
+  ]);
+  const formulaIds = checkedFormulaIds();
+  return () => {
+    for (const [id, value] of values) document.getElementById(id).value = value;
+    document.querySelectorAll(".formula-cb").forEach((cb) => {
+      cb.checked = formulaIds.includes(cb.value);
+    });
+    validateExprField(document.getElementById("fixedStar"));
   };
 }
 
@@ -150,7 +172,7 @@ function changedItemIds(previousItems, nextItems) {
 
 /** 入力欄は config.inputs にある項目だけを上書きし、無い項目は今の値を保つ。 */
 function applyConfig(config, items) {
-  pushHistory();
+  pushHistory(captureInputRestore());
   const previousItems = AppState.items;
   AppState.items = items;
 
@@ -164,13 +186,9 @@ function applyConfig(config, items) {
     if (String(el.value) !== String(v)) changed.push(el);
     el.value = v;
   };
-  setValue("baseVal", inputs.base);
-  setValue("fpVal", inputs.fp);
-  setValue("tpVal", inputs.tp);
-  setValue("fixedStar", inputs.fixedStar);
-  setValue("rangeN", inputs.rangeN);
-  setValue("slotS", inputs.slotS);
-  setValue("displayDecimals", inputs.displayDecimals);
+  for (const [key, id] of Object.entries(CONFIG_INPUT_IDS)) {
+    setValue(id, inputs[key]);
+  }
 
   renderFormulas();
   if (Array.isArray(inputs.formulaIds)) {
