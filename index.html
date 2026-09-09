@@ -134,47 +134,15 @@
               <label for="fixedStar" class="text-xs text-gray-600 mb-1"
                 >改修効果</label
               >
-              <span class="stepper-wrap w-full is-numeric">
-                <input
-                  type="text"
-                  id="fixedStar"
-                  value="0"
-                  data-step="1"
-                  placeholder="1.5sqrt(3)"
-                  title="常に加算する改修効果。数値または数式 (四則演算・括弧・単項マイナス・sqrt)。例: 1.5sqrt(3)"
-                  class="sheet-input stepper-input rounded text-left font-mono"
-                  oninput="refreshStepper(this)"
-                  onchange="validateExprField(this)"
-                />
-                <span class="stepper-btns">
-                  <button
-                    type="button"
-                    tabindex="-1"
-                    onclick="
-                      stepExprField(
-                        document.getElementById('fixedStar'),
-                        1,
-                        event,
-                      )
-                    "
-                  >
-                    ▲
-                  </button>
-                  <button
-                    type="button"
-                    tabindex="-1"
-                    onclick="
-                      stepExprField(
-                        document.getElementById('fixedStar'),
-                        -1,
-                        event,
-                      )
-                    "
-                  >
-                    ▼
-                  </button>
-                </span>
-              </span>
+              <input
+                type="text"
+                id="fixedStar"
+                value="0"
+                placeholder="1.5sqrt(3)"
+                title="常に加算する改修効果。数値または数式 (四則演算・括弧・単項マイナス・sqrt)。例: 1.5sqrt(3)"
+                class="sheet-input w-full rounded text-left font-mono"
+                onchange="validateExprField(this)"
+              />
             </div>
             <div class="flex flex-col w-28">
               <label for="rangeN" class="text-xs text-gray-600 mb-1"
