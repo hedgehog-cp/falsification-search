@@ -10,17 +10,22 @@
 importScripts("search-core.js");
 
 self.onmessage = (e) => {
-  const { starSpec, paths, iStart, iEnd, base, fp, tp, limit } = e.data;
+  const { starSpec, paths, pathGroups, iStart, iEnd, base, fp, tp, limit } =
+    e.data;
+  // pathGroups が来ていればピボット表示、来ていなければ明細表示。どちらを使うかは
+  // メインスレッドが軸の選択状態から決め、対応する片方だけを送ってくる。
+  const common = {
+    starBonuses: starBonusesFromSpec(starSpec),
+    iStart,
+    iEnd,
+    base,
+    fp,
+    tp,
+    limit,
+  };
   self.postMessage(
-    computeSearchResults({
-      starBonuses: starBonusesFromSpec(starSpec),
-      paths,
-      iStart,
-      iEnd,
-      base,
-      fp,
-      tp,
-      limit,
-    }),
+    pathGroups
+      ? computePivotSearchResults({ ...common, pathGroups })
+      : computeSearchResults({ ...common, paths }),
   );
 };

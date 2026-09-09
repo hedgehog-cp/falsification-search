@@ -200,6 +200,17 @@ function generateExecutionPaths(items, idx = 0) {
       const newB = item.col === "b" ? [item, ...s.pathB] : s.pathB;
       res.push({ pathA: newA, pathB: newB, names: s.names });
     }
+  } else if (item.kind === "axisSlot") {
+    // ピボット表示の軸に選ばれた共通行。候補ごとに分岐させず、位置だけを保った
+    // 差し込み口としてA列・B列の双方へ入れる(generateAxisPathGroups()が後から
+    // 候補で置き換える)。
+    for (const s of sub) {
+      res.push({
+        pathA: [item, ...s.pathA],
+        pathB: [item, ...s.pathB],
+        names: s.names,
+      });
+    }
   } else if (item.kind === "common") {
     if (item.candidates.length === 0) {
       for (const s of sub) res.push(s);
@@ -217,6 +228,112 @@ function generateExecutionPaths(items, idx = 0) {
   }
 
   return res;
+}
+
+/**
+ * A(x) と B(x) を「異なる」とみなす差の下限。明細表示の反例判定とピボット表示の
+ * 一致判定は必ず同じ値を使うこと。
+ */
+const DIFF_EPSILON = 1e-9;
+
+/**
+ * A列パス・B列パスの組から、x を与えれば評価できる計算プランを作る。
+ *
+ * 「末尾がともにfloorか」はxにも改修値にも依存せずパスだけで決まる。内側のループで
+ * 毎回判定すると同じ判定を何十万回も繰り返すため、パスごとに1回だけ解決しておく。
+ *
+ * 末尾のfloorを除いた前段(headA/headB)を持たせるのは、切り捨て量を出すために
+ * 「floorに入る直前の値」が要るため。前段だけを適用して自分でMath.floor()すれば、
+ * 全段適用と同じ結果を得ながらパイプラインを二度走らせずに済む。
+ */
+function makePathPlan(pathA, pathB) {
+  const lastA = pathA[pathA.length - 1];
+  const lastB = pathB[pathB.length - 1];
+  const bothEndWithFloor =
+    !!lastA && !!lastB && lastA.type === "floor" && lastB.type === "floor";
+  return {
+    pathA: pathA,
+    pathB: pathB,
+    bothEndWithFloor: bothEndWithFloor,
+    headA: bothEndWithFloor ? pathA.slice(0, -1) : pathA,
+    headB: bothEndWithFloor ? pathB.slice(0, -1) : pathB,
+  };
+}
+
+/**
+ * 計算プランに x を通し、A(x)・B(x)・その差・切り捨て量を返す。
+ *
+ * floorFracA/floorFracB は末尾のfloorが切り捨てた量。末尾がともにfloorでない
+ * パスでは求まらないため null とする。
+ *
+ * 明細表示とピボット表示の双方から呼ぶ唯一の評価点。両者で結果が食い違わない
+ * ようにするため、ここ以外でパイプラインを適用しないこと。
+ */
+function evaluatePathPlan(x, plan) {
+  if (plan.bothEndWithFloor) {
+    const preA = applyPipeline(x, plan.headA);
+    const preB = applyPipeline(x, plan.headB);
+    const resA = Math.floor(preA);
+    const resB = Math.floor(preB);
+    return {
+      resA: resA,
+      resB: resB,
+      diff: resA - resB,
+      floorFracA: preA - resA,
+      floorFracB: preB - resB,
+    };
+  }
+  const resA = applyPipeline(x, plan.pathA);
+  const resB = applyPipeline(x, plan.pathB);
+  return {
+    resA: resA,
+    resB: resB,
+    diff: resA - resB,
+    floorFracA: null,
+    floorFracB: null,
+  };
+}
+
+/**
+ * 共通行を1つ「軸」に選び、その候補ごとの適用順パスを束ねた分岐パターンを返す。
+ *
+ * generateExecutionPaths() は全ての共通行を直積で展開して「1分岐=1パス」にするが、
+ * ピボット表示では「軸以外の分岐は行を分け、軸の候補だけは同じ行の列に並べる」
+ * 必要がある。そこで軸の共通行は分岐させず差し込み口(kind:"axisSlot")として
+ * 展開し、その後で候補ごとに置き換える。
+ *
+ * 適用順序(softcap/floorは可換でない)を保つため、候補の差し込み位置は元の共通行が
+ * あった位置と同じでなければならない。展開後に候補を末尾へ足すのではなく、
+ * 差し込み口をその場で置き換えているのはこのため。
+ *
+ * @returns {?{candidateNames: string[], groups: Array<{names: string[],
+ *   variants: Array<{pathA: object[], pathB: object[]}>}>}} 軸として使えない
+ *   (共通行でない、候補が0件、idが無い)場合は null。
+ */
+function generateAxisPathGroups(items, axisId) {
+  const axisItem = items.find(
+    (it) =>
+      it.kind === "common" && it.id === axisId && it.candidates.length > 0,
+  );
+  if (!axisItem) return null;
+
+  const slotted = items.map((it) =>
+    it === axisItem ? { kind: "axisSlot", id: axisItem.id } : it,
+  );
+  const restPaths = generateExecutionPaths(slotted);
+  const fillSlot = (steps, cand) =>
+    steps.map((step) => (step.kind === "axisSlot" ? cand : step));
+
+  return {
+    candidateNames: axisItem.candidates.map((c) => c.name || "-"),
+    groups: restPaths.map((p) => ({
+      names: p.names,
+      variants: axisItem.candidates.map((cand) => ({
+        pathA: fillSlot(p.pathA, cand),
+        pathB: fillSlot(p.pathB, cand),
+      })),
+    })),
+  };
 }
 
 /**
@@ -258,18 +375,7 @@ function computeSearchResults({
   // 末尾のfloorを除いた前段パス(headA/headB)を持たせるのは、切り捨て量を出すために
   // 「floorに入る直前の値」が要るため。前段だけを適用して自分でMath.floor()すれば、
   // 全段適用と同じ結果(resA/resB)を得ながらパイプラインを二度走らせずに済む。
-  const pathPlans = paths.map((path) => {
-    const lastA = path.pathA[path.pathA.length - 1];
-    const lastB = path.pathB[path.pathB.length - 1];
-    const bothEndWithFloor =
-      !!lastA && !!lastB && lastA.type === "floor" && lastB.type === "floor";
-    return {
-      path: path,
-      bothEndWithFloor: bothEndWithFloor,
-      headA: bothEndWithFloor ? path.pathA.slice(0, -1) : path.pathA,
-      headB: bothEndWithFloor ? path.pathB.slice(0, -1) : path.pathB,
-    };
-  });
+  const pathPlans = paths.map((path) => makePathPlan(path.pathA, path.pathB));
 
   const results = [];
   let total = 0;
@@ -283,42 +389,82 @@ function computeSearchResults({
       // A(x)/B(x) の引数として適用される「探索対象火力」そのもの。
       const x = base + dispX + sb.val;
 
-      for (const plan of pathPlans) {
-        // floorFracA/floorFracB: 末尾のfloorが切り捨てた量(floor直前の値の小数部)。
-        // 末尾がともにfloorでないパスでは求まらないため null とし、
-        // 結果テーブル・TSVでは「-」として表示する。
-        let valA;
-        let valB;
-        let floorFracA = null;
-        let floorFracB = null;
-        if (plan.bothEndWithFloor) {
-          const preA = applyPipeline(x, plan.headA);
-          const preB = applyPipeline(x, plan.headB);
-          valA = Math.floor(preA);
-          valB = Math.floor(preB);
-          floorFracA = preA - valA;
-          floorFracB = preB - valB;
-        } else {
-          valA = applyPipeline(x, plan.path.pathA);
-          valB = applyPipeline(x, plan.path.pathB);
-        }
+      for (let p = 0; p < pathPlans.length; p++) {
+        const cell = evaluatePathPlan(x, pathPlans[p]);
+        if (Math.abs(cell.diff) <= DIFF_EPSILON) continue;
 
-        if (Math.abs(valA - valB) > 1e-9) {
-          total++;
-          if (results.length >= limit) continue;
-          results.push({
-            dispX: dispX,
-            starLabel: sb.label,
-            starSum: sb.val,
-            x: x,
-            pathName: plan.path.names.join(" / ") || "-",
-            resA: valA,
-            resB: valB,
-            diff: valA - valB,
-            floorFracA: floorFracA,
-            floorFracB: floorFracB,
-          });
-        }
+        total++;
+        if (results.length >= limit) continue;
+        results.push({
+          dispX: dispX,
+          starLabel: sb.label,
+          starSum: sb.val,
+          x: x,
+          pathName: paths[p].names.join(" / ") || "-",
+          resA: cell.resA,
+          resB: cell.resB,
+          diff: cell.diff,
+          floorFracA: cell.floorFracA,
+          floorFracB: cell.floorFracB,
+        });
+      }
+    }
+  }
+  return { results: results, total: total };
+}
+
+/**
+ * ピボット表示用の反例計算。軸に選んだ共通行の候補を「列」として横に並べる。
+ *
+ * 明細表示が「1分岐=1行」で反例だけを積むのに対し、こちらは「軸以外の分岐 × x =
+ * 1行」とし、その行に軸の候補ごとのセルを全て(反例でないものも)持たせる。
+ * ピボット表では「この候補では一致した」ことも示す必要があり、それは反例だけを
+ * 集めた結果からは復元できないため。
+ *
+ * 行を積む条件は明細表示と同じで、候補のうち1つでも反例になった場合のみ。
+ * パイプラインの評価回数は明細表示と変わらない。
+ *
+ * @param {Array<{names:string[], variants:Array<{pathA:object[], pathB:object[]}>}>}
+ *   params.pathGroups - generateAxisPathGroups() の groups。
+ * @returns {{results: object[], total: number}} results の各行は
+ *   dispX/starLabel/starSum/x/restPathName/cells。cells は軸の候補と同じ並び順。
+ */
+function computePivotSearchResults({
+  starBonuses,
+  pathGroups,
+  iStart,
+  iEnd,
+  base,
+  fp,
+  tp,
+  limit = Infinity,
+}) {
+  const groupPlans = pathGroups.map((group) => ({
+    names: group.names,
+    plans: group.variants.map((v) => makePathPlan(v.pathA, v.pathB)),
+  }));
+
+  const results = [];
+  let total = 0;
+  for (const sb of starBonuses) {
+    for (let i = iStart; i <= iEnd; i++) {
+      const dispX = fp + tp + i;
+      const x = base + dispX + sb.val;
+
+      for (const group of groupPlans) {
+        const cells = group.plans.map((plan) => evaluatePathPlan(x, plan));
+        if (!cells.some((c) => Math.abs(c.diff) > DIFF_EPSILON)) continue;
+
+        total++;
+        if (results.length >= limit) continue;
+        results.push({
+          dispX: dispX,
+          starLabel: sb.label,
+          starSum: sb.val,
+          x: x,
+          restPathName: group.names.join(" / ") || "-",
+          cells: cells,
+        });
       }
     }
   }
