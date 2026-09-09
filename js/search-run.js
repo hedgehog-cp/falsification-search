@@ -51,9 +51,7 @@ function warnBeforeSearch() {
     );
   }
 
-  const estimate = Number(
-    document.getElementById("estimateDisplay").textContent.replace(/,/g, ""),
-  );
+  const estimate = updateEstimates();
   if (estimate > HEAVY_SEARCH_THRESHOLD) {
     return confirm(
       `パターン数が膨大(${estimate.toLocaleString()}件)です。実行しますか?`,

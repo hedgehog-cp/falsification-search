@@ -57,14 +57,13 @@ function validateConfig(config) {
     return { ok: false, error: "items がありません。" };
   }
 
-  const isFiniteNumber = (v) => v === undefined || Number.isFinite(v);
   const checkParams = (obj, where) => {
     if (!NODE_TYPES_UI[obj.type]) {
       return `${where}: 未知の補正種別 "${obj.type}" です。`;
     }
-    for (const key of ["a", "b", "c", "cap"]) {
-      if (!isFiniteNumber(obj[key])) {
-        return `${where}: パラメータ ${key} が数値ではありません。`;
+    for (const key of paramKeysOf(obj.type)) {
+      if (!Number.isFinite(obj[key])) {
+        return `${where}: パラメータ ${key} がないか、数値ではありません。`;
       }
     }
     return null;
@@ -84,7 +83,7 @@ function validateConfig(config) {
       }
       const err = checkParams(item, where);
       if (err) return { ok: false, error: err };
-      items.push({ ...item, id: generateNodeId() });
+      items.push({ ...item, id: generateItemId() });
       continue;
     }
 
@@ -101,7 +100,7 @@ function validateConfig(config) {
       }
       items.push({
         ...item,
-        id: "c_" + Date.now() + "_" + i,
+        id: generateItemId(),
         candidates: item.candidates.map((c) => ({ ...c })),
       });
       continue;

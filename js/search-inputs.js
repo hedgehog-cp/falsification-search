@@ -68,6 +68,9 @@ function readFixedStar() {
  * 「0〜S枠」なら k=0..S の総和。
  *
  * この式は buildStarBonuses() が実際に列挙する数と必ず一致させること。
+ *
+ * @returns {number} 総パターン数。表示と判定で必ず同じ値を使うため、呼び出し側は
+ *   表示された文字列を読み戻さずこの戻り値を使うこと。
  */
 function updateEstimates() {
   const { N, S, slotAtMost } = readBaseInputs();
@@ -86,7 +89,8 @@ function updateEstimates() {
     }
     starPatterns = slotAtMost ? sum : h;
   } else if (S > 0 && fCheckedCount === 0) {
-    starPatterns = 0;
+    // 選択肢が無いので1枠以上は組めない。「0〜S枠」なら0枠の1通りだけが残る。
+    starPatterns = slotAtMost ? 1 : 0;
   }
 
   let pathPatterns = 1;
@@ -98,4 +102,5 @@ function updateEstimates() {
   const total = (N + 1) * starPatterns * pathPatterns;
   document.getElementById("estimateDisplay").textContent =
     Math.round(total).toLocaleString();
+  return total;
 }

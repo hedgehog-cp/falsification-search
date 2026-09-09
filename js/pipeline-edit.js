@@ -2,14 +2,15 @@
  * 反証可能火力探索 — パイプラインの編集操作。いずれも AppState.items を書き換え、必要なら再描画する。
  */
 
-function generateNodeId() {
-  return "n_" + Date.now() + Math.random().toString(36).substr(2, 4);
+/** 個別ノードと共通行で共通。時刻だけでは同一ミリ秒内の連続追加で衝突する。 */
+function generateItemId() {
+  return "id_" + Date.now() + Math.random().toString(36).slice(2, 6);
 }
 
 function addNode(col) {
   pushHistory();
   AppState.items.push({
-    id: generateNodeId(),
+    id: generateItemId(),
     kind: "node",
     col: col,
     type: "linear",
@@ -23,7 +24,7 @@ function addNode(col) {
 function addCommonRow() {
   pushHistory();
   AppState.items.push({
-    id: "c_" + Date.now(),
+    id: generateItemId(),
     kind: "common",
     name: "新規共通補正",
     candidates: [{ type: "linear", name: "通常", a: 1, b: 0 }],
@@ -48,7 +49,7 @@ function duplicateAtoB() {
     if (item.kind === "node" && item.col === "a") {
       const copy = {
         ...item,
-        id: generateNodeId(),
+        id: generateItemId(),
         col: "b",
       };
       AppState.items.splice(idx + 1 + offset, 0, copy);
@@ -165,39 +166,28 @@ function removeCand(parentId, candIdx) {
   }
 }
 
+/** 名称は計算に影響しないので比べない。 */
+function nodeSignature(node) {
+  return [node.type, ...paramKeysOf(node.type).map((key) => node[key])];
+}
+
 /**
  * 構成が一致していれば、探索しても差分は絶対に見つからない。
  * 判定は種別とパラメータの直接比較だけで、式の代数的な同値性までは見ない。
  */
 function isIdenticalAB() {
-  const extractColNodes = (col) => {
-    return AppState.items
-      .map((item) => {
-        if (item.kind === "common")
-          return {
-            k: "common",
-            c: item.candidates.map((c) => ({
-              t: c.type,
-              a: c.a,
-              b: c.b,
-              cap: c.cap,
-            })),
-          };
-        if (item.col === col)
-          return {
-            k: "node",
-            t: item.type,
-            a: item.a,
-            b: item.b,
-            cap: item.cap,
-          };
-        return null;
-      })
-      .filter((x) => x !== null);
-  };
+  const signatureOf = (col) =>
+    JSON.stringify(
+      AppState.items
+        .map((item) =>
+          item.kind === "common"
+            ? item.candidates.map(nodeSignature)
+            : item.col === col
+              ? nodeSignature(item)
+              : null,
+        )
+        .filter((entry) => entry !== null),
+    );
 
-  const strA = JSON.stringify(extractColNodes("a"));
-  const strB = JSON.stringify(extractColNodes("b"));
-
-  return strA === strB;
+  return signatureOf("a") === signatureOf("b");
 }

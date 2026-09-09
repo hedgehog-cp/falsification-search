@@ -70,6 +70,12 @@ function paramFieldHtml(node, key, fallback, step, targetArgs) {
       </label>`;
 }
 
+/** その種別が持つパラメータ名。既定値の顔ぶれがそのままパラメータの一覧になる。 */
+function paramKeysOf(type) {
+  const def = NODE_TYPES_UI[type];
+  return def ? Object.keys(def.defaults()) : [];
+}
+
 function nodeTypeOptionsHtml(selectedType) {
   return Object.entries(NODE_TYPES_UI)
     .map(

@@ -63,8 +63,10 @@ const NODE_TYPES = {
     apply: (x, node) => x * (node.a ?? 1) + (node.b ?? 0),
   },
   softcap: {
-    apply: (x, node) =>
-      x > (node.cap || 0) ? node.cap + Math.sqrt(x - node.cap) : x,
+    apply: (x, node) => {
+      const cap = node.cap ?? 0;
+      return x > cap ? cap + Math.sqrt(x - cap) : x;
+    },
   },
   floor: {
     apply: (x) => Math.floor(x),
