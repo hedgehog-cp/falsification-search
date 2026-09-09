@@ -4,3 +4,12 @@
 ダメージ式として、$m(x)$、$m_0(x)$を合成した部分式$A(x)$、$B(x)$を構築することで、反証可能な基本攻撃力$x$を探索できる。
 
 <https://hedgehog-cp.github.io/falsification-search/>
+
+## テスト
+
+```
+node tests/run.js
+```
+
+Node.js のみで動く。`tests/harness.js` が `index.html` の `<script>` から読み込む
+ファイルと順序を引き、最小限の DOM スタブ上でそのまま評価する。
