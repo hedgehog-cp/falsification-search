@@ -18,7 +18,7 @@ function addNode(col) {
     a: 1,
     b: 0,
   });
-  renderPipeline();
+  refreshPipeline();
 }
 
 function addCommonRow() {
@@ -29,7 +29,7 @@ function addCommonRow() {
     name: "新規共通補正",
     candidates: [{ type: "linear", name: "通常", a: 1, b: 0 }],
   });
-  renderPipeline();
+  refreshPipeline();
 }
 
 /**
@@ -57,13 +57,13 @@ function duplicateAtoB() {
     }
   });
 
-  renderPipeline();
+  refreshPipeline();
 }
 
 function removeItem(id) {
   pushHistory();
   AppState.items = AppState.items.filter((i) => i.id !== id);
-  renderPipeline();
+  refreshPipeline();
 }
 
 function updateItem(id, key, val) {
@@ -81,7 +81,7 @@ function updateNodeType(id, type) {
     item.type = type;
     clearParamExprs(item);
     Object.assign(item, NODE_TYPES_UI[type].defaults());
-    renderPipeline();
+    refreshPipeline();
   }
 }
 
@@ -141,7 +141,7 @@ function updateCand(parentId, candIdx, key, val) {
       item.candidates[candIdx].type = val;
       clearParamExprs(item.candidates[candIdx]);
       Object.assign(item.candidates[candIdx], NODE_TYPES_UI[val].defaults());
-      renderPipeline();
+      refreshPipeline();
     } else {
       item.candidates[candIdx][key] = val;
     }
@@ -153,7 +153,7 @@ function addCand(parentId) {
   if (item && item.kind === "common") {
     pushHistory();
     item.candidates.push({ type: "linear", name: "新規", a: 1, b: 0 });
-    renderPipeline();
+    refreshPipeline();
   }
 }
 
@@ -162,7 +162,7 @@ function removeCand(parentId, candIdx) {
   if (item && item.kind === "common") {
     pushHistory();
     item.candidates.splice(candIdx, 1);
-    renderPipeline();
+    refreshPipeline();
   }
 }
 

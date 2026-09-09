@@ -47,8 +47,7 @@ document.addEventListener("keydown", (e) => {
 /** ページ読み込み完了時に、改修効果チェックボックス・パイプライン・概算件数・結果テーブルの初期描画を行う。 */
 window.onload = () => {
   renderFormulas();
-  renderPipeline();
-  updateEstimates();
+  refreshPipeline();
   // 探索結果セクション(3)は常時表示のため、まだ一度も探索を実行していない
   // 段階でも見出し行と「不一致はありませんでした」の空状態を表示しておく。
   renderTable();

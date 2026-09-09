@@ -203,8 +203,7 @@ function applyConfig(config, items) {
   }
 
   validateExprField(document.getElementById("fixedStar"));
-  renderPipeline();
-  updateEstimates();
+  refreshPipeline();
 
   // 補正ステップのカード・共通行は自前の背景色を持つので、まとめ役の
   // #pipelineContainer に色を敷いても子要素の背景に隠れて見えない。

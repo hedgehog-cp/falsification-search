@@ -121,6 +121,5 @@ function undo() {
   const entry = undoStack.pop();
   AppState.items = JSON.parse(entry.items);
   if (entry.restoreExtras) entry.restoreExtras();
-  renderPipeline();
-  updateEstimates();
+  refreshPipeline();
 }

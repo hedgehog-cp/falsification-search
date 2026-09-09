@@ -37,6 +37,15 @@ function renderPipeline() {
   }
 }
 
+/**
+ * AppState.items を書き換えたあとはこれを呼ぶ。パイプラインの図も概算パターン数も
+ * items から導かれるので、片方だけ描き直すと画面の中で食い違う。
+ */
+function refreshPipeline() {
+  renderPipeline();
+  updateEstimates();
+}
+
 function createNodeSectionDOM(nodes) {
   // section / colA / colB はレイアウト用の入れ物であり、それ自体が
   // 独立した「補正ステップ」ではないため sheet-border は付けない。
@@ -294,7 +303,7 @@ function onElementDrop(e, targetId) {
   AppState.items.splice(newIdx, 0, draggedItem);
   AppState.draggedId = null;
 
-  renderPipeline();
+  refreshPipeline();
 }
 
 /** ドロップを許可するために preventDefault() だけ行う。 */
@@ -311,5 +320,5 @@ function onContainerDrop(e, _targetCol) {
   clearIndicators();
 
   AppState.draggedId = null;
-  renderPipeline();
+  refreshPipeline();
 }

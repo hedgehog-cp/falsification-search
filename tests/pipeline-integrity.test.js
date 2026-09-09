@@ -201,5 +201,42 @@ const check = (c, m) => {
   );
 }
 
+// --- パイプラインを編集すると概算パターン数の表示も追随する ---
+{
+  const s = makeSandbox();
+  const g = api(s, [
+    "AppState",
+    "updateEstimates",
+    "addCommonRow",
+    "addCand",
+    "removeCand",
+    "removeItem",
+    "addNode",
+  ]);
+  // updateEstimates() は表示も書き換えるので、比べる前に表示側を控える。
+  const checkShown = (label) => {
+    const shown = s.dom.elements.estimateDisplay.textContent;
+    const actual = g.updateEstimates().toLocaleString();
+    check(shown === actual, `${label}: 表示 ${shown} / 実際 ${actual}`);
+  };
+  s.dom.el("rangeN").value = "20";
+  s.dom.el("slotS").value = "0";
+  for (const id of ["baseVal", "fpVal", "tpVal"]) s.dom.el(id).value = "0";
+
+  g.updateEstimates();
+  const commonId = g.AppState.items.find((it) => it.kind === "common").id;
+
+  g.addCand(commonId);
+  checkShown("候補を追加");
+  g.removeCand(commonId, 0);
+  checkShown("候補を削除");
+  g.addCommonRow();
+  checkShown("共通補正を追加");
+  g.removeItem(commonId);
+  checkShown("共通補正を削除");
+  g.addNode("a");
+  checkShown("補正を追加");
+}
+
 console.log(fail === 0 ? "ALL PASS" : `${fail} FAILURES`);
 process.exit(fail ? 1 : 0);
