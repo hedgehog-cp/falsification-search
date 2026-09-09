@@ -293,8 +293,13 @@ function copyResultsAsTsv() {
 
   navigator.clipboard.writeText(tsv).then(
     () => {
+      // 上限で打ち切られている場合、コピーできるのは保持されている分だけ。
+      const omitted = AppState.totalFound - AppState.results.length;
       alert(
-        `結果 ${AppState.results.length.toLocaleString()} 件をTSVとしてクリップボードにコピーしました。`,
+        `結果 ${AppState.results.length.toLocaleString()} 件をTSVとしてクリップボードにコピーしました。` +
+          (omitted > 0
+            ? `\n(見つかった ${AppState.totalFound.toLocaleString()} 件のうち、保持している分のみ)`
+            : ""),
       );
     },
     () => {

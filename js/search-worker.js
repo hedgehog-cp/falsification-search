@@ -10,15 +10,17 @@
 importScripts("search-core.js");
 
 self.onmessage = (e) => {
-  const { starSpec, paths, iStart, iEnd, base, fp, tp } = e.data;
-  const results = computeSearchResults({
-    starBonuses: starBonusesFromSpec(starSpec),
-    paths,
-    iStart,
-    iEnd,
-    base,
-    fp,
-    tp,
-  });
-  self.postMessage({ results });
+  const { starSpec, paths, iStart, iEnd, base, fp, tp, limit } = e.data;
+  self.postMessage(
+    computeSearchResults({
+      starBonuses: starBonusesFromSpec(starSpec),
+      paths,
+      iStart,
+      iEnd,
+      base,
+      fp,
+      tp,
+      limit,
+    }),
+  );
 };

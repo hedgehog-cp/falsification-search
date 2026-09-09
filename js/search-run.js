@@ -3,6 +3,13 @@
  */
 
 const HEAVY_SEARCH_THRESHOLD = 500000;
+
+/**
+ * 保持する反例の上限。反例は評価件数と同オーダーになりうる(片方の補正が全域で
+ * 1ずれる構成なら全件が反例になる)ため、上限が無いと結果を持っただけでメモリが尽きる。
+ * 超えた分は数えるだけで捨て、総数は正しく表示する。
+ */
+const MAX_STORED_RESULTS = 200000;
 const DEFAULT_DISPLAY_DECIMALS = 5;
 
 function executeSearch() {
@@ -43,6 +50,22 @@ function warnBeforeSearch() {
       `⚠️ 数式として解釈できない入力欄が${invalidCount}件あります(赤枠)。修正してから実行してください。`,
     );
     return false;
+  }
+
+  const undefinedType = findUndefinedNodeType();
+  if (undefinedType) {
+    alert(
+      `⚠️ 補正の種別「${undefinedType}」には計算方法が定義されていません。その段は無視されるため、探索を中止しました。`,
+    );
+    return false;
+  }
+
+  const empty = emptyColumns();
+  if (empty.length > 0) {
+    const names = empty
+      .map((col) => (col === "a" ? "補正関数A(x)" : "近似関数B(x)"))
+      .join("と");
+    alert(`⚠️ 警告: ${names}に補正がありません。f(x)=x として比較します。`);
   }
 
   if (isIdenticalAB()) {
@@ -137,6 +160,7 @@ function runSearchSequential(starSpec, paths, N, base, fp, tp) {
     base,
     fp,
     tp,
+    limit: MAX_STORED_RESULTS,
   });
 }
 
@@ -172,7 +196,15 @@ function runSearchParallel({ N, S, slotAtMost, base, fp, tp, fixedStar }) {
     Math.min(navigator.hardwareConcurrency || 4, total),
   );
   const chunks = splitIntoChunks(total, workerCount);
-  const payload = { starSpec, paths, base, fp, tp };
+  // 上限は区間ごとに掛ける。合算しても MAX_STORED_RESULTS を超えない。
+  const payload = {
+    starSpec,
+    paths,
+    base,
+    fp,
+    tp,
+    limit: Math.ceil(MAX_STORED_RESULTS / chunks.length),
+  };
 
   const tasks = chunks.map((chunk) => runWorkerChunk(chunk, payload));
 
@@ -191,18 +223,18 @@ function runSearchParallel({ N, S, slotAtMost, base, fp, tp, fixedStar }) {
  * 各区間の中身は改修効果の列挙順に積まれるため、dispX 昇順にはなっていない
  * (computeSearchResults()参照)。既定キーで並べ替えてから描画する。
  *
- * @param {object[][]} resultsPerChunk - 区間ごとの結果配列。
+ * @param {Array<{results: object[], total: number}>} chunkResults - 区間ごとの結果。
  */
-function mergeResultsAndRender(resultsPerChunk) {
-  AppState.results = resultsPerChunk.flat();
+function mergeResultsAndRender(chunkResults) {
+  AppState.results = chunkResults.flatMap((chunk) => chunk.results);
+  AppState.totalFound = chunkResults.reduce((n, chunk) => n + chunk.total, 0);
   AppState.sort = [{ col: "dispX", asc: true }];
   sortResults();
 
   if (document.getElementById("resultsBody").classList.contains("hidden")) {
     toggleSection("resultsBody");
   }
-  document.getElementById("resultCount").textContent =
-    `${AppState.results.length.toLocaleString()} 件`;
+  document.getElementById("resultCount").textContent = renderResultCountLabel();
 
   AppState.page = 0;
   AppState.selectedRows.clear();
@@ -210,6 +242,15 @@ function mergeResultsAndRender(resultsPerChunk) {
   renderTable();
 
   flashSearchCompletion();
+}
+
+/** 打ち切りが起きたことは、件数の表示そのもので伝える。 */
+function renderResultCountLabel() {
+  const stored = AppState.results.length;
+  const found = AppState.totalFound;
+  return stored < found
+    ? `${found.toLocaleString()} 件中 ${stored.toLocaleString()} 件を保持`
+    : `${found.toLocaleString()} 件`;
 }
 
 /** 件数が前回と変わらなくても、実行が完了したことが分かるようにする。 */

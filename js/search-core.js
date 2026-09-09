@@ -227,8 +227,10 @@ function generateExecutionPaths(items, idx = 0) {
  * @param {number} params.base - 最低保証火力|夜偵。
  * @param {number} params.fp - 表示火力。
  * @param {number} params.tp - 表示雷装。
- * @returns {object[]} 反例(dispX/starLabel/starSum/x/pathName/resA/resB/diff/
- *   floorFracA/floorFracB)の配列。
+ * @param {number} [params.limit] - 保持する反例の上限。超えた分は数えるだけで捨てる。
+ * @returns {{results: object[], total: number}} results は反例(dispX/starLabel/
+ *   starSum/x/pathName/resA/resB/diff/floorFracA/floorFracB)の配列で、上限で
+ *   打ち切られることがある。total は打ち切りに関係なく見つかった総数。
  */
 function computeSearchResults({
   starBonuses,
@@ -238,6 +240,7 @@ function computeSearchResults({
   base,
   fp,
   tp,
+  limit = Infinity,
 }) {
   // 「A列パスとB列パスの末尾がともにfloorか」はxにも改修値にも依存せず、パスだけで
   // 決まる。x の全組み合わせを回す内側のループで毎回判定すると同じ判定を
@@ -260,6 +263,7 @@ function computeSearchResults({
   });
 
   const results = [];
+  let total = 0;
   for (const sb of starBonuses) {
     for (let i = iStart; i <= iEnd; i++) {
       // dispX: 表示火力 + 表示雷装 + 反復変数i の合計。ゲーム画面上で確認できる値
@@ -291,6 +295,8 @@ function computeSearchResults({
         }
 
         if (Math.abs(valA - valB) > 1e-9) {
+          total++;
+          if (results.length >= limit) continue;
           results.push({
             dispX: dispX,
             starLabel: sb.label,
@@ -307,5 +313,5 @@ function computeSearchResults({
       }
     }
   }
-  return results;
+  return { results: results, total: total };
 }

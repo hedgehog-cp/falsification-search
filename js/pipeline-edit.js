@@ -166,6 +166,34 @@ function removeCand(parentId, candIdx) {
   }
 }
 
+/**
+ * 計算方法(js/search-core.js の NODE_TYPES)が無い種別を探す。あれば、その段は
+ * 恒等として素通りし、抜けたことが結果から見えないまま探索が終わる。
+ *
+ * @returns {?string} 見つかった種別名。全て定義済みなら null。
+ */
+function findUndefinedNodeType() {
+  for (const item of AppState.items) {
+    const steps = item.kind === "common" ? item.candidates : [item];
+    for (const step of steps) {
+      if (!NODE_TYPES[step.type]) return String(step.type);
+    }
+  }
+  return null;
+}
+
+/**
+ * ステップが1つも無い列。その列は恒等関数 f(x)=x として比較され、組み立て途中の
+ * 状態でも探索が成立してしまう。
+ *
+ * @returns {Array<'a'|'b'>}
+ */
+function emptyColumns() {
+  return ["a", "b"].filter(
+    (col) => !AppState.items.some((it) => it.kind === "node" && it.col === col),
+  );
+}
+
 /** 名称は計算に影響しないので比べない。 */
 function nodeSignature(node) {
   return [node.type, ...paramKeysOf(node.type).map((key) => node[key])];
