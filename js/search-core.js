@@ -16,6 +16,12 @@
  */
 const STAR_FORMULAS = [
   {
+    id: "f_3",
+    label: "0.75√★",
+    fn: (s) => 0.75 * Math.sqrt(s),
+    applied: (s) => `0.75*sqrt(${s})`,
+  },
+  {
     id: "f_1",
     label: "1.0√★",
     fn: (s) => 1.0 * Math.sqrt(s),
@@ -32,12 +38,6 @@ const STAR_FORMULAS = [
     label: "1.5√★",
     fn: (s) => 1.5 * Math.sqrt(s),
     applied: (s) => `1.5*sqrt(${s})`,
-  },
-  {
-    id: "f_3",
-    label: "0.75√★",
-    fn: (s) => 0.75 * Math.sqrt(s),
-    applied: (s) => `0.75*sqrt(${s})`,
   },
   {
     id: "f_4",

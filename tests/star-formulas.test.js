@@ -15,7 +15,7 @@ const ids = g.STAR_FORMULAS.map((f) => f.id);
 check(new Set(ids).size === ids.length, "idが重複しない: " + ids.join(","));
 check(
   g.STAR_FORMULAS.map((f) => f.label).join(" ") ===
-    "1.0√★ 1.2√★ 1.5√★ 0.75√★ 0.2★ 0.3★",
+    "0.75√★ 1.0√★ 1.2√★ 1.5√★ 0.2★ 0.3★",
   "一覧: " + g.STAR_FORMULAS.map((f) => f.label).join(" "),
 );
 
