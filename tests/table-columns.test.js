@@ -161,5 +161,40 @@ check(
   check(g.escapeTsvField('a"b', true) === '"a""b"', "引用符は2つ重ね");
 }
 
+// --- 並べ替えの目印は列幅を動かさない ---
+{
+  g.AppState.results = [row(), row({ dispX: 71 })];
+  g.AppState.page = 0;
+  g.AppState.sort = [{ col: "dispX", asc: true }];
+  g.renderTable();
+  const marks = (
+    s.dom.elements.resultHeader.innerHTML.match(/w-4 text-right/g) || []
+  ).length;
+  check(
+    marks === g.RESULT_COLUMNS.length,
+    "目印の枠は全ての列に置かれる: " + marks,
+  );
+
+  const colgroup = s.dom.elements.resultColgroup.innerHTML;
+  g.AppState.sort = [
+    { col: "diff", asc: false },
+    { col: "x", asc: true },
+  ];
+  g.renderTable();
+  check(
+    (s.dom.elements.resultHeader.innerHTML.match(/w-4 text-right/g) || [])
+      .length === marks,
+    "ソートしても目印の枠の数は変わらない",
+  );
+  check(
+    s.dom.elements.resultColgroup.innerHTML === colgroup,
+    "列幅も変わらない",
+  );
+  check(
+    s.dom.elements.resultHeader.innerHTML.includes("2▲"),
+    "第2キーには順位が付く",
+  );
+}
+
 console.log(fail === 0 ? "ALL PASS" : `${fail} FAILURES`);
 process.exit(fail ? 1 : 0);

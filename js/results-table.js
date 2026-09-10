@@ -182,11 +182,13 @@ function renderTable() {
       const active = sortIdx !== -1;
       const arrow = active ? (AppState.sort[sortIdx].asc ? "▲" : "▼") : "";
       const priority = active && AppState.sort.length > 1 ? sortIdx + 1 : "";
+      // 並べ替えの目印は、付いていない列でも同じ幅を占めておく。現れたり消えたり
+      // するたびに見出しの幅が変わると、ソートのたびに列がずれて見える。
       return `
     <th class="p-2 border-r border-gray-400 cursor-pointer hover:bg-gray-300 select-none" onclick="setSort('${c.k}', event)" title="クリック: この列でソート / Shift+クリック: 第2キー以降として追加">
-      <div class="flex justify-between items-center">
-        <span>${c.l}</span>
-        <span class="text-[10px]">${priority}${arrow}</span>
+      <div class="flex justify-between items-center gap-1">
+        <span class="min-w-0">${c.l}</span>
+        <span class="text-[10px] shrink-0 w-4 text-right">${priority}${arrow}</span>
       </div>
     </th>
   `;
