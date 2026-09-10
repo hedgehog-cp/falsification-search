@@ -304,6 +304,19 @@
             </button>
             <label
               class="flex items-center gap-1 text-xs text-gray-600"
+              title="選んだ共通補正の候補を列に展開して表示します。探索実行ボタンを押した時点の値が反映されます"
+            >
+              グループ化:
+              <select
+                id="axisSelect"
+                onchange="onAxisChange(this.value)"
+                class="sheet-input rounded"
+              >
+                <option value="">なし(明細表示)</option>
+              </select>
+            </label>
+            <label
+              class="flex items-center gap-1 text-xs text-gray-600"
               title="探索実行ボタンを押した時点の値が反映されます"
             >
               表示桁数:
@@ -351,7 +364,10 @@
               行数に依存しなくなる。そのぶん必要になる列幅の指定は、列定義から
               renderColgroup() が書き出す。
             -->
-            <table class="w-full text-left border-collapse text-xs table-fixed">
+            <table
+              id="resultTable"
+              class="w-full text-left border-collapse text-xs table-fixed"
+            >
               <colgroup id="resultColgroup">
                 <!-- JS Rendered -->
               </colgroup>

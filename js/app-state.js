@@ -12,6 +12,10 @@
  * displayDecimals は探索を実行した時点の表示桁数。入力欄をその都度読まないのは、
  * 桁数を変えるたびに全件のテーブルHTMLを作り直すことになるため。
  *
+ * axisId は結果をグループ化する軸に選んだ共通行。pivotColumns はいま表示している
+ * 結果の軸候補名で、明細表示なら null。軸の選択を変えても表示中の結果の形は
+ * 変わらない(結果の形は計算した時点で決まる)ので、両者は別に持つ。
+ *
  * selectedRows は結果行を添字ではなくオブジェクトの参照で持つ。
  * ソートは同じオブジェクトを並べ替えるだけなので、参照なら並べ替えやページ移動を
  * またいでも対象が変わらない。
@@ -22,6 +26,8 @@
  *   results: Array<object>,
  *   totalFound: number,
  *   displayDecimals: number,
+ *   axisId: string|null,
+ *   pivotColumns: string[]|null,
  *   sort: Array<{ col: string, asc: boolean }>,
  *   page: number,
  *   selectedRows: Set<object>,
@@ -82,6 +88,8 @@ let AppState = {
   results: [],
   totalFound: 0,
   displayDecimals: 5,
+  axisId: null,
+  pivotColumns: null,
   sort: [{ col: "dispX", asc: true }],
   page: 0,
   selectedRows: new Set(),

@@ -151,17 +151,19 @@ function runWorkerChunk(chunk, payload) {
   });
 }
 
-function runSearchSequential(starSpec, paths, N, base, fp, tp) {
-  return computeSearchResults({
+function runSearchSequential(starSpec, plan, N, base, fp, tp) {
+  const common = {
     starBonuses: starBonusesFromSpec(starSpec),
-    paths,
     iStart: 0,
     iEnd: N,
     base,
     fp,
     tp,
     limit: MAX_STORED_RESULTS,
-  });
+  };
+  return plan.pathGroups
+    ? computePivotSearchResults({ ...common, pathGroups: plan.pathGroups })
+    : computeSearchResults({ ...common, paths: plan.paths });
 }
 
 /**
@@ -188,7 +190,15 @@ function runSearchParallel({ N, S, slotAtMost, base, fp, tp, fixedStar }) {
   // 組み立てさせる。展開した配列を渡すと、メインスレッドでの組み立てとWorker数ぶんの
   // 構造化複製の両方でメモリが尽きる。
   const starSpec = { S, formulaIds, fixedStar, slotAtMost };
-  const paths = generateExecutionPaths(AppState.items);
+
+  // 結果の形は計算に入る時点で確定させる。探索中に軸の選択が変わっても、
+  // いま計算している結果と列構成が食い違わないようにするため。
+  const axis = AppState.axisId
+    ? generateAxisPathGroups(AppState.items, AppState.axisId)
+    : null;
+  const plan = axis
+    ? { pathGroups: axis.groups }
+    : { paths: generateExecutionPaths(AppState.items) };
 
   const total = N + 1;
   const workerCount = Math.max(
@@ -199,7 +209,7 @@ function runSearchParallel({ N, S, slotAtMost, base, fp, tp, fixedStar }) {
   // 上限は区間ごとに掛ける。合算しても MAX_STORED_RESULTS を超えない。
   const payload = {
     starSpec,
-    paths,
+    ...plan,
     base,
     fp,
     tp,
@@ -214,9 +224,11 @@ function runSearchParallel({ N, S, slotAtMost, base, fp, tp, fixedStar }) {
         "Web Workerでの並列探索に失敗したため、単一スレッドでの逐次計算にフォールバックします。",
         err,
       );
-      return [runSearchSequential(starSpec, paths, N, base, fp, tp)];
+      return [runSearchSequential(starSpec, plan, N, base, fp, tp)];
     })
-    .then(mergeResultsAndRender);
+    .then((chunkResults) =>
+      mergeResultsAndRender(chunkResults, axis && axis.candidateNames),
+    );
 }
 
 /**
@@ -224,9 +236,11 @@ function runSearchParallel({ N, S, slotAtMost, base, fp, tp, fixedStar }) {
  * (computeSearchResults()参照)。既定キーで並べ替えてから描画する。
  *
  * @param {Array<{results: object[], total: number}>} chunkResults - 区間ごとの結果。
+ * @param {?string[]} pivotColumns - ピボット表示なら軸の候補名。明細表示なら null。
  */
-function mergeResultsAndRender(chunkResults) {
+function mergeResultsAndRender(chunkResults, pivotColumns = null) {
   AppState.results = chunkResults.flatMap((chunk) => chunk.results);
+  AppState.pivotColumns = pivotColumns || null;
   AppState.totalFound = chunkResults.reduce((n, chunk) => n + chunk.total, 0);
   AppState.sort = [{ col: "dispX", asc: true }];
   sortResults();

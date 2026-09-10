@@ -35,6 +35,9 @@ function renderPipeline() {
       container.appendChild(createNodeSectionDOM(group));
     }
   }
+
+  // 共通補正の追加・削除・改名はそのままグループ化の軸の選択肢になる。
+  renderAxisOptions();
 }
 
 /**
