@@ -63,6 +63,10 @@ input.steppable[type="number"] {
   width: 100%;
   padding-right: 14px;
 }
+/*
+  増減ボタンは値そのものより手前に出ないよう、既定では枠も地色も持たせず薄く置く。
+  操作しようとしたとき(欄のホバー・フォーカス)にだけはっきり見えるようにする。
+*/
 .stepper-btns {
   position: absolute;
   top: 1px;
@@ -72,24 +76,28 @@ input.steppable[type="number"] {
   flex-direction: column;
   justify-content: stretch;
   width: 12px;
+  opacity: 0.3;
+  transition: opacity 120ms ease-out;
 }
 .stepper-wrap.is-numeric .stepper-btns {
   display: flex;
+}
+.stepper-wrap:hover .stepper-btns,
+.stepper-wrap:focus-within .stepper-btns {
+  opacity: 1;
 }
 .stepper-btns > button {
   flex: 1;
   line-height: 0.6;
   font-size: 7px;
-  color: #4a5568;
-  background-color: #edf2f7;
-  border-left: 1px solid #cbd5e1;
+  color: #a0aec0;
+  background-color: transparent;
+  border: 0;
   cursor: pointer;
 }
 .stepper-btns > button:hover {
-  background-color: #cbd5e1;
-}
-.stepper-btns > button:first-child {
-  border-bottom: 1px solid #cbd5e1;
+  color: #2d3748;
+  background-color: #e2e8f0;
 }
 
 .flash-applied {
