@@ -7,7 +7,10 @@
  */
 
 /**
- * 改修値★1つあたりの加算量。この5候補以外を足してはならない。
+ * 改修値★1つあたりの加算量。ここに無いものを足してはならない。
+ *
+ * 並び順は画面の選択欄と組み合わせの列挙順になる。idは構成JSONに保存されるため、
+ * 並べ替えても振り直さないこと。
  *
  * @type {Array<{ id: string, label: string, fn: (star: number) => number, applied: (star: number) => string }>}
  */
@@ -17,6 +20,12 @@ const STAR_FORMULAS = [
     label: "1.0√★",
     fn: (s) => 1.0 * Math.sqrt(s),
     applied: (s) => `1*sqrt(${s})`,
+  },
+  {
+    id: "f_6",
+    label: "1.2√★",
+    fn: (s) => 1.2 * Math.sqrt(s),
+    applied: (s) => `1.2*sqrt(${s})`,
   },
   {
     id: "f_2",
