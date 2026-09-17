@@ -470,3 +470,37 @@ function computePivotSearchResults({
   }
   return { results: results, total: total };
 }
+
+/**
+ * Workerと逐次フォールバックが共有する、1区間ぶんの探索の入口。戻り値の形を
+ * 経路ごとに組み立てると片方だけが食い違うため、どちらもこの関数の結果をそのまま使う。
+ *
+ * @param {{ starSpec: object, paths?: object[], pathGroups?: object[],
+ *   iStart: number, iEnd: number, base: number, fp: number, tp: number,
+ *   limit: number }} request - pathGroups があればピボット表示、無ければ明細表示。
+ * @returns {{ results: object[], total: number }}
+ */
+function computeSearchChunk({
+  starSpec,
+  paths,
+  pathGroups,
+  iStart,
+  iEnd,
+  base,
+  fp,
+  tp,
+  limit,
+}) {
+  const common = {
+    starBonuses: starBonusesFromSpec(starSpec),
+    iStart,
+    iEnd,
+    base,
+    fp,
+    tp,
+    limit,
+  };
+  return pathGroups
+    ? computePivotSearchResults({ ...common, pathGroups })
+    : computeSearchResults({ ...common, paths });
+}

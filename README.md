@@ -13,3 +13,8 @@ node tests/run.js
 
 Node.js のみで動く。`tests/harness.js` が `index.html` の `<script>` から読み込む
 ファイルと順序を引き、最小限の DOM スタブ上でそのまま評価する。
+
+`tests/browser.test.js` だけは実ブラウザを使い、初期表示などの構成で探索を実行して
+エラー無く結果が描画されることを、http 配信(Web Worker)と `file://`(逐次計算)の
+両方で確かめる。Chromium は環境変数 `CHROME_PATH`、無ければ
+`npx playwright install chromium` で取得したものを使う。

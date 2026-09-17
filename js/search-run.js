@@ -151,21 +151,6 @@ function runWorkerChunk(chunk, payload) {
   });
 }
 
-function runSearchSequential(starSpec, plan, N, base, fp, tp) {
-  const common = {
-    starBonuses: starBonusesFromSpec(starSpec),
-    iStart: 0,
-    iEnd: N,
-    base,
-    fp,
-    tp,
-    limit: MAX_STORED_RESULTS,
-  };
-  return plan.pathGroups
-    ? computePivotSearchResults({ ...common, pathGroups: plan.pathGroups })
-    : computeSearchResults({ ...common, paths: plan.paths });
-}
-
 /**
  * 反復変数 i ごとの計算は互いに独立しているため、i の範囲をCPUコア数ぶんの区間へ
  * 分けてWorkerで並列に計算する。
@@ -224,7 +209,14 @@ function runSearchParallel({ N, S, slotAtMost, base, fp, tp, fixedStar }) {
         "Web Workerでの並列探索に失敗したため、単一スレッドでの逐次計算にフォールバックします。",
         err,
       );
-      return [runSearchSequential(starSpec, plan, N, base, fp, tp)];
+      return [
+        computeSearchChunk({
+          ...payload,
+          iStart: 0,
+          iEnd: N,
+          limit: MAX_STORED_RESULTS,
+        }),
+      ];
     })
     .then((chunkResults) =>
       mergeResultsAndRender(chunkResults, axis && axis.candidateNames),
