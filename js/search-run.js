@@ -141,7 +141,7 @@ function runWorkerChunk(chunk, payload) {
     const worker = new Worker("js/search-worker.js");
     worker.onmessage = (e) => {
       worker.terminate();
-      resolve(e.data.results);
+      resolve(e.data);
     };
     worker.onerror = (err) => {
       worker.terminate();
