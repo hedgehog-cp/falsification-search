@@ -11,6 +11,7 @@
       cdn.tailwindcss.com が CORS ヘッダを返さず integrity を付けられないことと、
       file:// で開いた場合にネットワーク無しでも表示できるようにするため。
       差し替えるときは https://cdn.tailwindcss.com/<version> をそのまま保存する。
+      配っていない版にも CDN は 200 で console.error の 1 行だけを返すので、保存した大きさを確かめる。
     -->
     <script src="vendor/tailwindcss-3.4.17.js"></script>
     <script>
